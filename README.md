@@ -2,13 +2,25 @@
 
 Twiggy is a six-city food delivery prototype for India AI Open. The goal is to let Genie and third-party assistants use the same authenticated MCP tools to find meals, review a cart and place a simulated order.
 
-**Current status** — Planning and dataset preparation are complete. The API, MCP service, web app, eval runner and live deployment are pending.
+**Current status** — The checkout decision policy, its TypeScript tests and dataset preparation run locally. Database transactions, the API, MCP service, web app, live evaluations and deployment are pending.
 
 **Repository** — [dhangar007A/CravePilot](https://github.com/dhangar007A/CravePilot)
 
 ## Start here
 
 [Build plan and scorecard](docs/BUILD_PLAN.md) · [Agent assignments](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Contract](docs/CONTRACT.md) · [Dataset](docs/DATASET.md) · [Release checklist](docs/RELEASE.md)
+
+### Run the checkout policy tests
+
+Use Node.js 22.12 or newer and npm. These checks require no provider credentials, database or challenge archive.
+
+```sh
+npm ci
+npm run typecheck
+npm test
+```
+
+The [checkout policy](packages/commerce/src/checkout.ts) decides whether to reject an approval, require a second confirmation or allow a transaction to commit. The [tests](packages/commerce/test/checkout.test.ts) include a delayed yes on a ₹2,860 cart and the exact ₹2,000 boundary. See [the architecture](ARCHITECTURE.md#failure-handling) for outstanding integration tests.
 
 ### Prepare the challenge data
 

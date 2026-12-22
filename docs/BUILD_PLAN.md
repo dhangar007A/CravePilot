@@ -6,9 +6,10 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 
 - [x] **0. Local preparation.** Verify the supplied archive, preserve IDs, identify edge cases and map roles. Evidence from `python scripts/prepare_data.py --check` includes 120 restaurants, 3,000 dishes and 40 intents.
 - [x] **GitHub setup.** Connected [CravePilot](https://github.com/dhangar007A/CravePilot) as `origin` and verified public visibility through GitHub's API. The repository was created on 23 December 2026 at 02:17:35 IST. The official brief unlock time still needs verification.
-- [ ] **1. Foundation.** Create npm workspaces and strict TypeScript configs. Pin compatible dependencies, provide `.env.example` with placeholders, define schemas and database migrations, and implement a repeatable seed. Test on a clean database and seed twice. Set up CI.
+- [x] **Checkout policy.** Created the npm workspace and strict TypeScript build. `npm test` exercises the pure decision function for stale approvals, high totals, invalid requests and identity mismatches. No database or network behavior is covered yet.
+- [ ] **1. Foundation.** Add shared runtime schemas and remaining workspace packages, provide `.env.example` with placeholders, define database migrations, and implement a repeatable seed. Test on a clean database and seed twice. Extend CI to cover persistence.
 - [ ] **2. User and cart.** Implement signup, login, profile, eval token and authenticated commerce routes. From two tokens prove isolation and rejection of forbidden items. Run the first spicy Bengaluru query against actual rows.
-- [ ] **3. Checkout.** Implement atomic preview, single-use placement, cancellation and simulator with controllable time. Exercise one real order from search to delivery and another to cancellation. Add concurrency and budget tests now.
+- [ ] **3. Checkout.** Integrate the policy into atomic preview and placement. Add cancellation and a simulator with controllable time. Exercise one real order from search to delivery and another to cancellation. Race two independent database connections, drop a committed response, and test expiry during a lock wait. Verify recovery yields a single receipt.
 - [ ] **4. Remote access.** Wire all eight tools. Test via an SDK client over HTTP, then Inspector. Deploy a thin build early to verify HTTPS, database connectivity, headers and streaming. Keep explicit deployment permission separate from local work.
 
 ## 24 December · Make Genie usable
@@ -44,4 +45,4 @@ Implement `npm run dev`, `npm run db:migrate`, `npm run db:seed`, `npm run typec
 
 ## First implementation assignment
 
-> Follow AGENTS.md and complete milestone 1. Build the TypeScript workspace, shared contracts, migrations and idempotent catalogue seed. Run the checks on a local test database, document how to reproduce them and update the checklist. Keep external publishing and paid services out of this step.
+> Follow AGENTS.md and complete milestone 1. Extend the TypeScript workspace with shared contracts, migrations and idempotent catalogue seeding. Run the checks on a local test database, document how to reproduce them and update the checklist. Keep external publishing and paid services out of this step.

@@ -24,9 +24,9 @@ Use snake_case, strict objects, integer INR and integer minutes. A question mark
 | `get_menu` | `restaurant_id`, optional dish filters as above | Restaurant identity, availability and `dishes[]` with original IDs, diet, Jain flag, allergens, spice, rating, price, prep and ETA |
 | `add_to_cart` | `dish_id`, `quantity?`, `action?`, `replace_dish_id?`, `expected_revision?`, `constraints?` | Updated cart |
 | `view_cart` | `{}` | Cart, including empty state |
-| `preview_order` | `expected_revision?`, `constraints?` | Authoritative cart, masked destination, `confirmation_id`, `expires_at` and `requires_extra_confirmation` |
+| `preview_order` | `expected_revision?`, `constraints?` | Authoritative cart, masked destination, `preview_ref`, `confirmation_id`, `expires_at` and `requires_extra_confirmation` |
 | `place_order` | `confirmation_id` | Discriminated result containing either a placed order or a second approval request with a fresh ID and expiry |
-| `track_order` | `order_id` | Order identity, status, ETA, timestamps and history |
+| `track_order` | Exactly one of `order_id` or `preview_ref` | Order identity, status, ETA, timestamps and history. A known own preview without a committed order returns `NO_RECEIPT_YET`. |
 | `cancel_order` | `order_id` | Updated order with terminal `CANCELLED` status when allowed |
 
 Cart fields include revision, restaurant, lines with item ID, name, quantity, unit price and subtotal, total, ETA, applicable limits and warnings. Order fields include `order_id`, immutable lines, total, status and ETA. Implement typed errors with a stable code, safe message and next valid action. Distinguish `DIET_CONFLICT`, `ALLERGEN_CONFLICT`, `CLOSED`, `BUDGET_EXCEEDED`, `STALE_CART`, `INVALID_CONFIRMATION`, `EXPIRED_CONFIRMATION` and `NOT_FOUND`. Return `isError: true` for failed tool calls. Never reveal another user's object existence.
@@ -42,8 +42,14 @@ Cart fields include revision, restaurant, lines with item ID, name, quantity, un
 
 1. Recheck the complete cart, owner, availability, delivery location and constraints. Issue a random single-use ID expiring after five minutes. Supersede old previews. Bind it to user, cart revision, profile revision, full quote and approval stage.
 2. Show item quantities, prices, total, ETA and destination. Genie waits for a separate explicit yes. Decline, edits, expiry or a changed quote invalidate pending consent. Never auto-confirm from a message that also changes the order.
-3. A normal `place_order` requires this ID. For totals **greater than ₹2,000**, the first valid call consumes the initial ID, returns `status=NEEDS_SECOND_CONFIRMATION` with a new confirmation ID chained to that preview, and creates no order. Display the exact amount and ask again. Only a later explicit approval can use the new ID. No boolean shortcut. ₹2,000 exactly needs one approval.
+3. A normal `place_order` requires this ID. For totals **greater than ₹2,000**, the first valid call consumes the initial ID, returns `status=NEEDS_SECOND_CONFIRMATION` with a new confirmation ID chained to that preview, and creates no order. Keep the original expiry and `preview_ref`. Display the exact amount and ask again. Only a later explicit approval can use the new ID. No boolean shortcut. ₹2,000 exactly needs one approval.
 4. Recheck everything inside the placement transaction. A consumed, expired, missing, fabricated, stale or foreign ID cannot create an order. Concurrent retries produce at most one order. Cancellation is allowed in `PLACED` or `ACCEPTED`. Never advance a cancelled order.
+
+### Stale replies and lost responses
+
+- Record a fresh non-secret `card_id` for each Genie approval step. A user approval turn carries the conversation ID, unique client turn ID and `reply_to_card_id`. The controller must match the pending card before it calls MCP. A delayed yes cannot migrate to the current card. Consume each client turn once.
+- Bind Genie approvals to the authenticated server-side conversation and card through the internal credential context. The MCP arguments for placement remain exactly `{"confirmation_id":"..."}`. Public callers cannot set an approval stage, client identity or Genie context. The external path still requires a valid secret for each stage.
+- Save the owner-scoped `preview_ref` before sending placement. On a transport timeout, use `track_order({"preview_ref":"..."})` to recover the existing order. A missing receipt can mean a transaction is still in progress. Reconcile under the cart lock before replacing a preview. Never treat a timeout as permission to place again. Reject unknown or foreign references identically. The reference grants no write authority.
 
 ### First client smoke test
 

@@ -31,5 +31,5 @@ Start with this file. Read the relevant directory instructions before editing, e
 
 1. Check `git status --short` and identify the acceptance tests for the requested scope. Preserve unrelated edits. Update the contract and consumers together when an interface changes.
 2. Build the smallest working path through the real boundary being changed. Include both success and rejection tests. Use deterministic clocks for expiry and simulator tests.
-3. Run relevant checks. Today `python scripts/prepare_data.py --check` verifies the prepared dataset. Create the npm commands listed in the build plan during implementation and document them only when runnable.
+3. Run relevant checks. Use `npm ci`, `npm run typecheck` and `npm test` for the TypeScript workspace. Use `python scripts/prepare_data.py --check` for the prepared dataset. Keep the [failure scenarios](ARCHITECTURE.md#failure-handling) as acceptance tests at the appropriate boundary. A passing policy test cannot prove database atomicity.
 4. Record completed work in [the plan](docs/BUILD_PLAN.md) with the test command or evidence. Update README and architecture as behavior changes. Report files changed, checks run, failures and next dependency. Never check off a planned feature on the strength of a document alone.

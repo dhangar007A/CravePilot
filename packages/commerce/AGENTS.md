@@ -14,4 +14,6 @@ Read [root instructions](../../AGENTS.md), [architecture](../../ARCHITECTURE.md)
 
 ## Acceptance
 
+Use [the checkout policy](src/checkout.ts) inside the [planned transaction](../../ARCHITECTURE.md#why-checkout-belongs-in-code). Keep eligibility and quote construction authoritative. Never deserialize trust decisions from a client. Add database integration tests for lock contention, expired approvals after a lock wait, response loss and rollback between challenge consumption and order insertion.
+
 Run the seed twice and assert 120 restaurants and 3,000 dishes. Verify known ETA, city and cuisine boundaries, zero spice, direct allergen rejection, all diets, cross-owner access, simultaneous writes, rollback on rejected swaps and closed restaurants. Cover ₹1,999, ₹2,000 and ₹2,001 with unit fixtures. Use real catalogue cases for integration. Race two simultaneous placement attempts, then inspect the database for one order. Test expiry just before and at the deadline with an injected clock.

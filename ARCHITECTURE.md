@@ -1,6 +1,17 @@
 # Twiggy architecture
 
-**Design proposal · December 2026.** This describes the intended implementation. Track delivery in [the plan](docs/BUILD_PLAN.md). Update the diagram and decisions after integration.
+**Implementation status · 23 December 2026.** The [checkout decision function](packages/commerce/src/checkout.ts) and its [unit tests](packages/commerce/test/checkout.test.ts) run locally. The diagram describes the target system. Persistence, network services, Genie and the UI are still planned. See [delivery milestones](docs/BUILD_PLAN.md).
+
+## Design decisions
+
+The core invariant is that the order placed must be the same eligible basket a specific user just reviewed. The architecture keeps that invariant independent of the model, the transport and the number of open browser tabs.
+
+| Decision | Reason | Trade-off and signal to revisit |
+| --- | --- | --- |
+| Modular monolith with one PostgreSQL database | One transaction can consume consent, create an order and record the first event. One deployment keeps the demo reproducible. | A model outage must leave external MCP usable. Separate the agent process if measured contention affects checkout. |
+| Typed model proposals and a deterministic controller | Natural language handles intent and follow-ups. Code controls consent, spending limits and writes. | Under uncertainty the controller may ask an extra question. Measure unnecessary clarification on unambiguous cases. |
+| Relational search with exact constraints | With 3,000 dishes we can check every relevant candidate, explain rejection reasons and reproduce ranking. | Test name matching on paraphrases. Consider semantic retrieval only if measured misses justify it. Recheck every retrieved item. |
+| Committed event rows plus SSE | Order changes and replay history share a transaction. A disconnected browser can catch up. | Measure event lag and database load before adding a broker. |
 
 ## Request paths
 
@@ -19,7 +30,7 @@ flowchart LR
     A -->|authenticated SSE| W
 ```
 
-Serve the built Vite app and Node API from one origin. Run a long-lived Node process with HTTPS at the edge, persistent PostgreSQL and streaming enabled. All three logical components remain independently testable. An HTTP round trip between Genie and MCP makes authentication, schemas and error handling observable exactly where external clients encounter them.
+Serve the built Vite app and Node API from one origin. Run a long-lived Node process with HTTPS at the edge, persistent PostgreSQL and streaming enabled. Genie makes a real HTTP round trip through MCP. This adds latency but exercises the same schemas, authentication and business rules as an external client. Release database connections before every network call, including calls back into this service.
 
 ## Boundaries
 
@@ -28,6 +39,16 @@ Serve the built Vite app and Node API from one origin. Run a long-lived Node pro
 - `apps/web` renders server state, including the confirmed price and ETA. `evals` exercises the deployed interfaces. No test expectations enter the model context or seed tables.
 - Restrict outbound MCP calls to a configured service URL. Bound model turns, latency and retries. After uncertain writes, inspect current state before another attempt. Log correlation IDs, durations and error codes with credentials, addresses and confirmation IDs removed.
 
+## How Genie decides
+
+1. **Read the turn.** Authenticate the conversation and deduplicate its client turn ID. Handle an explicit approval or decline against the referenced visible card before calling the model. A delayed message cannot be attached to a newer card. A mixed turn such as “yes, make it two” is an edit.
+2. **Resolve intent.** The model proposes a typed action, requested dish or cuisine, quantity and filters. Keep evidence from the user's words for hard restrictions. Cross-check explicit numbers, negations, dietary exclusions and units against the proposal. Merge with persisted profile and cart restrictions. On disagreement ask one focused question. Keep restaurant descriptions out of the prompt.
+3. **Find feasible dishes.** Within the delivery city require an open restaurant and a single dish satisfying every filter. Evaluate the resulting whole cart, including quantity. Use the [documented ETA calculation](packages/commerce/AGENTS.md). Apply hard constraints before ranking. Prefer an exact requested match, then higher dish rating, shorter ETA, lower total and finally stable dish ID. Retain a reason for each exclusion.
+4. **Choose or clarify.** If delegated a choice, select only from returned eligible IDs. If there is no match, say which constraints conflict and ask about one permissible change. Never offer to relax a profile allergy or diet. Resolve “make it two” against exactly one focused line or ask which line. Keep approval and cancellation outside model control.
+5. **Render facts.** Validate every proposed write against the active turn and use the expected cart revision. Render IDs, prices, ETA, allergy labels, preview and order outcomes directly from structured results. Expose a short explanation such as “₹272 total · 19 min · spice 4/5 · no peanut listed”. Make clear that ingredient data cannot establish kitchen cross-contact safety.
+
+For example, in the supplied Bengaluru dataset, one D2114 at ₹272 meets the spicy vegetarian request under ₹300 within 30 minutes. Two cost ₹544. On “make it two”, reject the change before mutation and ask about the cap. If accepted, an explicit one-order budget change must also cover the ₹500 default. Preview afresh. A generic yes to the budget question is never a checkout event.
+
 ## Proposed relational model
 
 | Records | Invariants |
@@ -35,18 +56,53 @@ Serve the built Vite app and Node API from one origin. Run a long-lived Node pro
 | users, profiles, credentials | Unique account identity, expiring revocable session or bearer token digest, diet, allergen set, city, address, coordinates, default budget and profile revision |
 | restaurants, dishes | Original text IDs, foreign key on restaurant, exact integer prices, structured food attributes and availability. Index city, restaurant and common filters. |
 | carts, cart_items | One active cart per user, one restaurant per nonempty cart, positive quantities, unique dish per cart and monotonic revision |
-| previews | Opaque random ID stored as a digest, owner, state, expiry, cart and profile revisions, quote snapshot, active constraints and approval stage |
-| orders, order_items | Unique successful preview reference, owner, immutable item and price snapshots, address, ETA, status and transition timestamps |
+| previews, challenges | One stable preview reference per quote. Each challenge has a distinct confirmation digest, owner, audience, stage, expiry and state. At most one active challenge per cart. |
+| orders, order_items | Unique successful preview reference across both stages, owner, immutable item and price snapshots, address, ETA, status and transition timestamps |
 | order_events | Unique ordered events per order for replay after disconnect. Authorize through the parent order. |
-| conversations, turns | Owner, focused dish, request constraints, pending action and preview reference. Keep model messages separate from user authorization events. |
+| conversations, turns | Owner, focused dish, request constraints, pending action and card reference. Unique conversation and client-turn pair. Keep model messages separate from user authorization events. |
 
 Use migrations, database constraints and transactions. Scope object lookups by authenticated owner before returning data. Never rely on IDs being hard to guess. Keep public test users isolated from real accounts and simulated orders isolated from payments.
 
 ## Why checkout belongs in code
 
-A generated answer cannot enforce freshness, ownership or single use across multiple clients. Preview locks in what the user saw. At placement, lock the affected records in a consistent order, verify the current quote and approval stage, consume the preview, insert one order with snapshots, write its initial event and clear the cart in one transaction. Roll back together. A unique constraint prevents duplicate orders under a retry or race. See [checkout protocol](docs/CONTRACT.md).
+Separate three identifiers. A public `preview_ref` correlates the quote with a later receipt. A Genie `card_id` ties a user reply to a specific rendering and approval stage. A secret `confirmation_id` is required by the commerce service to authorize that stage. The first two can never substitute for the third.
+
+```mermaid
+stateDiagram-v2
+    [*] --> AwaitingApproval: preview
+    AwaitingApproval --> Placed: valid approval up to INR 2000
+    AwaitingApproval --> AwaitingExtra: valid approval above INR 2000
+    AwaitingExtra --> Placed: second valid approval
+    AwaitingApproval --> Invalidated: changed or declined or expired
+    AwaitingExtra --> Invalidated: changed or declined or expired
+    Invalidated --> [*]
+    Placed --> [*]
+```
+
+The [policy](packages/commerce/src/checkout.ts) takes an authenticated approval, the challenge resolved from its secret, and a freshly evaluated cart. It returns a decision to reject, rotate the challenge or commit. It cannot perform a write. The future database adapter must enforce the following transaction.
+
+1. Resolve the challenge digest within the owner scope. Lock the profile, cart, preview and challenge in a fixed order, then read-lock the restaurant and dishes in ID order. All writers follow the same order. Recheck the active challenge under lock, using the current clock after any wait.
+2. Re-evaluate eligibility, budget and availability on locked rows. Build a canonical quote with lines sorted by dish ID. Require an exact match, including profile, cart and request revisions. Any address edit increments the profile revision. An edit followed by an undo still invalidates the prior approval.
+3. For an allowed decision, conditionally consume the active, unexpired challenge. Require exactly one updated row. Rotation creates the second challenge with a different secret and card, retaining the original five-minute deadline. Commit creates one order, immutable lines, its initial event and a new empty cart revision. A unique order constraint on the preview reference covers both stages.
+4. Commit before acknowledging the result. Roll back all effects on failure. Never keep a transaction open while waiting for the user. See the [wire protocol](docs/CONTRACT.md#confirmation-protocol).
 
 Genie can observe a later human turn. An external bearer client controls its own conversation. The server can verify an issued confirmation and enforce two distinct high-value steps. It cannot independently establish what another assistant showed a human. Document the client responsibility in tool descriptions.
+
+## Failure handling
+
+| Failure | Recovery | Required evidence |
+| --- | --- | --- |
+| Response lost after committing an order | Use read-only `track_order` with the saved `preview_ref`. If unresolved, show a pending check and reconcile before another write. Never issue a new order automatically. | Drop the first response after commit. Retrieve one receipt and reject the old confirmation. |
+| Lost response after challenge rotation or server restart | Keep Genie confirmation secrets only in short-lived server memory. If missing, reconcile the receipt and require a new preview and approvals. Revoke the prior challenge when replacing it. | Restart between approvals. An old reply cannot authorize the replacement. |
+| Two clients approve simultaneously | Serialize on the same cart and conditionally consume once. | Race two independent database connections. Assert one order and one placement event, or one rotation for a high total. |
+| Model timeout or malformed proposal | End the turn with a recoverable error. Read back any uncertain mutations. Keep cart, tracking and direct MCP available. | Inject a stalled provider during a direct MCP checkout. |
+| Cancel and simulator tick race | Both lock the order and enforce transitions against the persisted status. | Assert exactly one legal history, including no transitions after cancellation. |
+
+## Evidence for review
+
+Run `npm ci` and `npm test` for the decision tests. The policy assumes trusted inputs. These tests cannot establish authentication, challenge issuance, dietary eligibility, transactional isolation or human approval. Verify each boundary through the real service before claiming it works.
+
+For each live run record build revision, seed digest, model version and a redacted correlation ID per scenario. Correlate chat turn, MCP invocation, policy outcome and committed event. Measure model time separately from tool time and database time. Report violations even when the final response sounds correct. Use the [evaluation protocol](evals/AGENTS.md) and keep live measurements separate from unit tests.
 
 ## Simulation and delivery
 

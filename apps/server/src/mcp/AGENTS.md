@@ -12,6 +12,8 @@ Read [root instructions](../../../../AGENTS.md), [server instructions](../../AGE
 
 ## Proof
 
+Test both lookup modes of `track_order`. Simulate a dropped placement response, recover the order through `preview_ref` and verify foreign references behave like unknown references. A public reference cannot substitute for a confirmation secret.
+
 1. Connect an official SDK client through a real HTTP socket, initialize and list all eight tools. Assert input and output schemas, then run the README smoke test.
 2. Interleave two users on the same server. Reject missing bearer, foreign order access, fabricated IDs, changed cart, expiry, replay and high-value single approval. Confirm that failed calls leave state unchanged.
 3. Repeat against the public URL in MCP Inspector. Check reverse proxy forwarding of authorization and MCP headers. Save a sanitized trace of discovery, rejection, preview and success. An in-process handler test alone does not prove remote interoperability.

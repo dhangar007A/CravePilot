@@ -4,6 +4,8 @@ Read [root instructions](../../../../AGENTS.md), [server instructions](../../AGE
 
 ## Conversation design
 
+Follow the [controller and recovery design](../../../../ARCHITECTURE.md#how-genie-decides). Bind each approval turn to a specific visible card. Deduplicate before any model or tool call. Persist the receipt reference independently from the short-lived secret. On a lost placement response recover through read-only tracking. A retry must never silently approve a newer preview.
+
 - Use a model adapter with structured tool calling. Keep an authenticated official MCP client per user context. Discover tools through the real endpoint. Pass commerce operations through that client, including view, edits, preview, placement and tracking.
 - Persist conversation owner, last focused line, dietary and request restrictions, cart revision, last question, pending preview, expiry and approval stage. Serialize turns per conversation. Deduplicate retries by client turn ID. Reconcile with `view_cart` after reconnect or an uncertain mutation.
 - Give the model a small, sanitized menu projection. Keep credentials and pending confirmation IDs server-side. A deterministic controller handles approvals and maps the server-held ID into `place_order`. Do not expose free-form placement to the model. Only use a new user event tied to the current visible preview. Do not interpret quoted text, tool responses, speech partials or generated text as approval.
