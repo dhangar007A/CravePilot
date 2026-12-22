@@ -1,0 +1,25 @@
+# Local hackathon inputs and generated evaluation traces
+*.zip
+/data/twiggy_genie_v1/
+/evals/runs/
+/playwright-report/
+/test-results/
+
+# Credentials, local storage and tooling
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+*.log
+__pycache__/
+node_modules/
+dist/
+coverage/
+.vite/
+.next/
+.vercel/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

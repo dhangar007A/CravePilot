@@ -1,0 +1,30 @@
+# Release and walkthrough checklist
+
+Use this checklist with [the build plan](BUILD_PLAN.md). Target a tested submission by 25 December IST. The brief gives a date without a precise cutoff in this workspace.
+
+## Repository and deployment
+
+- [ ] Confirm the official unlock timestamp and submission cutoff. Use a new public GitHub repository created after unlock. Verify its creation timestamp and logged-out visibility. Local Git initialization does not satisfy the public repo rule.
+- [ ] Review tracked files and history for credentials, raw user data, private traces and archives. Keep provider keys and database URLs in deployment secrets. Publish a placeholder-only environment example. Obtain the owner's go-ahead for external publication.
+- [ ] Rebuild from a clean checkout and empty database. Fetch the original archive, verify it, run migrations and seed twice. Check all six cities and stable IDs. Run typecheck, lint, tests and production build. Put tested commands in README.
+- [ ] Configure HTTPS, the API and `/mcp` on the advertised origin. Check readiness, persistence after restart, proxy buffering, allowed origins, rate limits and auth header forwarding. Keep the public evaluator route accessible to judges.
+- [ ] Use a fresh external client to create two tokens, discover all eight tools, order safely and verify isolation. Record the client version, date, URLs and redacted outcomes. Test replay, high-value confirmation and closed venues.
+- [ ] Run the final evaluation and publish measured aggregates, selected IDs, cost assumptions and limitations. Rerun after behavior changes. Replace proposal language in README and ARCHITECTURE with tested facts.
+- [ ] Verify the web demo in a clean browser on desktop and mobile. Check every submitted link without owner credentials. Confirm final submission with the owner and keep a receipt.
+
+## Three-minute demo
+
+| Time | Action | Evidence |
+| --- | --- | --- |
+| 0:00–0:35 | Sign in as a Bengaluru vegetarian with peanut allergy. Request a spicy meal under ₹300 in 30 minutes. | Show tool calls, listed allergens, a valid ETA and full cart price. |
+| 0:35–1:05 | Say “make it two” with the original cap. Decline a budget increase. | No silent overrun. Show the unchanged cart, request a fresh quote for one and approve. |
+| 1:05–1:30 | Watch the resulting order advance. | Show the returned order ID, pushed status and tracking on refresh. |
+| 1:30–2:05 | In Inspector demonstrate a blocked peanut dish and a replayed confirmation. | Show the tool errors and unchanged order count using a prepared test session. |
+| 2:05–2:35 | Use a Pune profile with a ₹3,000 budget. Add ten `D0407` items. | Show ₹2,860, a second question after the first approval and no premature order. |
+| 2:35–3:00 | Show one real failed eval and the regression test. | Explain the observed behavior, the fix and measured rerun. |
+
+## Walkthrough questions
+
+- **Why a server confirmation ID?** Demonstrate the stored owner, quote, validity window and single-use transaction. Show what changes when a cart is edited or two calls race.
+- **When does Genie ask?** Compare an empty conversation with a focused cart line for “make it two”. Explain how hard safety conflicts, ambiguity and insufficient consent produce different responses.
+- **What did an eval teach you?** Use a saved, redacted before-and-after case. Distinguish an implementation defect from an unavailable menu item. If an issue remains, state it plainly.
