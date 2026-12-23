@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import type { Pool } from 'pg'
 import { authenticate, identity } from './auth.js'
+import { genie } from './genie/routes.js'
 import { handleMcp } from './mcp/adapter.js'
 import { commerce } from '../../../packages/commerce/src/service.js'
 import { CommerceError } from '../../../packages/commerce/src/policy.js'
@@ -23,7 +24,7 @@ export function createApp(pool: Pool, clock = Date.now) {
   app.use(['/api/signup', '/api/login'], rateLimit({
     windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false,
   }))
-  app.use('/api/eval/token', rateLimit({
+  app.use(['/api/eval/token','/api/guest'], rateLimit({
     windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false,
   }))
   app.get('/health', async (_req, res) => {
@@ -32,7 +33,13 @@ export function createApp(pool: Pool, clock = Date.now) {
     res.status(ready ? 200 : 503).json({ ready })
   })
   identity(app, pool)
+  const bridge = genie(app, pool)
   app.all('/mcp', async (req, res) => {
+    const internal = bridge.resolve(req.get('authorization'))
+    if (internal) {
+      await handleMcp(req, res, internal.owner, (owner, name, args) => run(owner, name, args, internal.ctx))
+      return
+    }
     const { owner } = await authenticate(pool, req, true)
     await handleMcp(req, res, owner, run)
   })
@@ -55,6 +62,7 @@ export function createApp(pool: Pool, clock = Date.now) {
     console.error('Request failed', err?.code ?? err?.name)
     res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Unable to process request.' })
   }
+  app.use(express.static('apps/web/dist'))
   app.use(handleError)
   return app
 }

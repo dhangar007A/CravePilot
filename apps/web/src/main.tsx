@@ -1,0 +1,262 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowUp, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock3, History, Leaf,
+  MapPin, Mic, Minus, Pencil, Plus, RotateCcw, ShieldCheck, ShoppingBag, SlidersHorizontal,
+  Sparkles, Square, Trash2, UserRound, Volume2, VolumeOff, X, Zap, Flame, WandSparkles,
+} from 'lucide-react'
+import '@fontsource-variable/dm-sans'
+import '@fontsource-variable/fraunces/wght-italic.css'
+import './style.css'
+import type { Card, Message, Reply, Turn } from '../../../packages/contracts/src/chat'
+import type { Cart, Profile } from '../../../packages/contracts/src/index'
+import { api, stream } from './api'
+import { Account, Dialog, dietNames } from './account'
+import { Bag, Genie } from './art'
+
+const choices = [
+  ['Masala dosa', 'Order a masala dosa'],
+  ['Kadai paneer', 'Order kadai paneer'],
+  ['Gulab jamun', 'Order gulab jamun'],
+  ['Rice dishes', 'Order a rice dish'],
+]
+const shortcuts = [
+  [Flame, 'Spicy under ₹300', 'Something spicy under ₹300'],
+  [Zap, 'In 30 minutes', 'I want a meal in 30 minutes'],
+  [WandSparkles, 'Surprise me', 'Surprise me'],
+] as const
+const labels:Record<string,string> = {
+  view_cart:'Checking your cart', search_restaurants:'Finding matching dishes', get_menu:'Checking the menu',
+  add_to_cart:'Updating your cart', preview_order:'Reviewing prices', place_order:'Checking out',
+  track_order:'Checking your order', cancel_order:'Cancelling your order',
+}
+const statusLabel = (v: string) => v.replaceAll('_',' ').toLowerCase()
+type Send = (text: string, edit?: Turn['edit']) => void
+type HistoryItem = { restaurant:string, order_id:string, status:string, total:number, placed_at:string }
+
+function Welcome({send}: { send: Send }) {
+  return <section className="welcome">
+    <Genie/>
+    <h1>What are you <em>craving?</em></h1>
+    <p>Tell me your mood, budget or cravings. I’ll find your next meal.</p>
+    <div className="ideas">
+      {choices.map(([name, message],i) => <button key={i} className="idea" onClick={()=>send(message!)}>
+        <div className={'food photo'+i}/><span>{name}<ArrowUpRight size={16}/></span>
+      </button>)}
+    </div>
+    <div className="shortcuts">{shortcuts.map(([Icon, name, text])=><button key={name} onClick={()=>send(text)}><Icon size={16}/>{name}</button>)}</div>
+  </section>
+}
+
+function Approval({ card, send, active }: { card: Card, send: Send, active:boolean }) {
+  const [expired, expire] = useState(Date.parse(card.expires) <= Date.now())
+  useEffect(()=>{
+    const timer = setTimeout(()=>expire(true), Math.max(0,Date.parse(card.expires)-Date.now()))
+    return ()=>clearTimeout(timer)
+  },[card.id])
+  return <section className="approval">
+    <div className="row"><strong>{card.restaurant}</strong><small><Clock3 size={14}/> {card.cart.eta_minutes} min</small></div>
+    {card.cart.lines.map(l=><div key={l.dish_id} className="row"><span>{l.quantity} × {l.name}</span><b>₹{l.subtotal}</b></div>)}
+    <div className="row total"><span>Order total</span>₹{card.cart.total}</div>
+    <small><MapPin size={14}/>{card.destination}</small>
+    {active && (expired ? <button className="link" onClick={()=>send('Review cart')}>Preview expired · Review again</button>
+      : <div className="actions"><button className="primary" onClick={()=>send('Yes')}><Check size={17}/>{card.extra?'Confirm again':card.cart.total > 2000?'Confirm total':'Place order'} · ₹{card.cart.total}</button>
+      <button className="secondary" onClick={()=>send('No')}>No thanks</button></div>)}
+  </section>
+}
+
+function CartPanel({cart, send, busy, edit, profile, close}:{
+  cart:Cart, send: Send, busy:boolean, edit:()=>void, profile:Profile, close:()=>void
+}) {
+  return <aside>
+    <div className="row cartTitle"><h2><ShoppingBag size={21}/>Your cart <span>{cart.lines.reduce((n,l)=>n+l.quantity,0)}</span></h2>
+      <button aria-label="Close cart" className="icon mobile" onClick={close}><X/></button></div>
+    {!cart.lines.length ? <div className="empty"><Bag/><b>Your cart is empty</b>
+      <p>Tell Genie what you’d like and<br/>your picks will appear here.</p></div> :
+      <section className="items">
+      {cart.lines.map(l=><div className="item" key={l.dish_id}>
+        <div className="row"><strong>{l.name}</strong><b>₹{l.subtotal}</b></div>
+        <div className="row"><small>₹{l.unit_price} each</small><div className="stepper">
+          {[-1,0,1].map(n=>n ? <button key={n} aria-label={n>0 ? 'Increase quantity' : 'Decrease quantity'} disabled={busy}
+            onClick={()=>{close();send(l.quantity+n ? 'Set quantity to '+(l.quantity+n) : 'Remove '+l.name,
+              {quantity:l.quantity+n,dish_id:l.dish_id,expected_revision:cart.revision})}}>
+            {n>0?<Plus/>:l.quantity===1?<Trash2/>:<Minus/>}</button>:<b key={0}>{l.quantity}</b>)}
+        </div></div>
+      </div>)}
+      <div className="row total"><span>Total</span>₹{cart.total}</div>
+      <div className="row"><small><Clock3 size={14}/>{cart.eta_minutes} min</small><small>Limit ₹{cart.effective_budget}</small></div>
+      {cart.warnings.map(w=><p key={w} role="alert">{statusLabel(w)}</p>)}
+      <button disabled={busy} className="primary" onClick={()=>{close();send('Review cart')}}>Review order <ArrowUpRight size={17}/></button>
+      </section>}
+    <section className="prefs">
+      <div className="row"><b><SlidersHorizontal size={17}/>Preferences</b><button onClick={edit} aria-label="Edit preferences"><Pencil size={14}/> Edit</button></div>
+      <div className="pref"><Leaf size={17}/>Diet<span>{dietNames[profile.diet]}</span></div>
+      <div className="pref"><ShieldCheck size={17}/>Allergies<span>{profile.allergens.map(a=>a.replace('_',' ')).join(', ') || 'None set'}</span></div>
+      <div className="pref"><BadgeIndianRupee size={17}/>Budget<span>₹{profile.budget}</span></div>
+    </section>
+    <div className="safe"><ShieldCheck size={17}/>You approve every order</div>
+  </aside>
+}
+
+interface SpeechInput {
+  lang:string, start:()=>void, stop:()=>void, onend:()=>void, onerror:()=>void,
+  onresult:(e:{results:{0:{0:{transcript:string}}}})=>void
+}
+type WindowVoice = typeof window & {SpeechRecognition?:new()=>SpeechInput, webkitSpeechRecognition?:new()=>SpeechInput}
+function App() {
+  const [profile, setProfile] = useState<Profile>()
+  const [email,setEmail] = useState<string|null>(null)
+  const [cart, setCart] = useState<Cart>()
+  const [messages, setMessages] = useState<Message[]>([])
+  const [dialog, modal] = useState('')
+  const [text, write] = useState('')
+  const [busy, wait] = useState(false)
+  const [live, working] = useState('')
+  const [error, warn] = useState('')
+  const [history, orders] = useState<HistoryItem[]>([])
+  const [status, update] = useState<Record<string,string>>({})
+  const [voice, speak] = useState(false)
+  const [mic, listen] = useState<SpeechInput>()
+  const end = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const active = messages.at(-1)?.result.card
+  const count = cart?.lines.reduce((n,l)=>n+l.quantity,0) ?? 0
+  const guard = (err:unknown) => warn((err as Error).message)
+  async function load() {
+    try {
+      const response = await fetch('/api/profile')
+      if (response.status === 401) await api('guest', {})
+      else if (!response.ok) throw new Error('Profile unavailable. Reload to try again.')
+      const [p,account,chat] = await Promise.all([
+        api<Profile & {revision:number}>('profile'), api<{email:string|null}>('account'), api<{history:Message[],cart:Cart}>('chat'),
+      ])
+      const {revision:_, ...fields} = p
+      setEmail(account.email)
+      setProfile(fields)
+      setCart(chat.cart)
+      setMessages(chat.history)
+    } catch(err) { guard(err) }
+  }
+  useEffect(()=>{void load()},[])
+  useEffect(()=>{
+    if (!profile) return
+    const events = new EventSource('/api/events')
+    events.onmessage = event => {
+      const {order_id,status} = JSON.parse(event.data)
+      update(old=>({...old,[order_id]:status}))
+      orders(old=>old.map(item=>item.order_id===order_id?{...item,status}:item))
+    }
+    return ()=>events.close()
+  },[profile])
+  useEffect(()=>{end.current?.scrollIntoView({block:'end'})},[messages,live,busy])
+  useEffect(()=>{
+    const onKey = (event:KeyboardEvent)=>{if(event.key==='Escape') modal('')}
+    const sync = ()=>{if(!busy) void api<Cart>('commerce/view_cart',{}).then(setCart).catch(guard)}
+    window.addEventListener('keydown',onKey)
+    window.addEventListener('focus',sync)
+    return ()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('focus',sync)}
+  },[busy])
+  async function send(message:string, edit?:Turn['edit']) {
+    if (!message.trim() || busy) return
+    const body: Turn = { turn_id:crypto.randomUUID(), message:message.trim(), edit,
+      ...(active ? {reply_to_card_id:active.id} : {}) }
+    write('');warn('');wait(true);working('Looking into it…')
+    let pending:Reply = { text:'',calls:[],kind:'status' }
+    const display = ()=>setMessages([...messages,{message,result:pending}])
+    display()
+    try {
+      await stream(body, event=>{
+        if(event.type==='tool') working(labels[event.name] ?? event.name)
+        if(event.type==='cart') setCart(event.cart)
+        if(event.type==='trace') { pending={...pending,calls:[...pending.calls,event.call]};display() }
+        if(event.type==='delta') {working('');pending={...pending,text:pending.text+event.text};display()}
+        if(event.type==='done') {
+          pending=event.result
+          if(pending.cart) setCart(pending.cart)
+          display()
+          if(voice && window.speechSynthesis) {
+            speechSynthesis.cancel()
+            const reader = new SpeechSynthesisUtterance(pending.text)
+            reader.lang='en-IN';speechSynthesis.speak(reader)
+          }
+        }
+      })
+    } catch(err) {guard(err);await load()}
+    finally {wait(false);working('');input.current?.focus()}
+  }
+  function record() {
+    if(mic){mic.stop();return}
+    const w = window as WindowVoice
+    const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition
+    if(!Recognition){warn('Speech input isn’t available in this browser. Please type instead.');return}
+    const rec = new Recognition()
+    rec.lang='en-IN'
+    rec.onend=()=>listen(undefined)
+    rec.onerror=()=>warn('Microphone unavailable. Check permissions or type instead.')
+    rec.onresult=e=>write(e.results[0][0].transcript)
+    rec.start()
+    listen(rec)
+  }
+  if(!profile || !cart) return <div className="loading"><Genie/>{error || 'Opening Genie…'}</div>
+  const preferences = ()=>modal('preferences')
+  return <>
+    <header><div className="bar">
+      <div className="brand"><span className="logo"><Sparkles size={23}/></span>Twiggy</div>
+      <div className="divider"/>
+      <button className="location" onClick={preferences}><MapPin size={17}/>{profile.city}<ChevronDown size={15}/></button>
+      <div className="spacer"/>
+      <button className="orderButton" onClick={async()=>{try{orders(await api('orders'));modal('orders')}catch(err){guard(err)}}} aria-label="Order history"><History size={19}/><span>Orders</span></button>
+      <button className="mobile icon" onClick={()=>modal('cart')} aria-label="View cart"><ShoppingBag size={20}/>{count || ''}</button>
+      <button className="profile" aria-label={email?'Account':'Sign in'} onClick={()=>modal(email?'preferences':'login')}>{email ? email.charAt(0).toUpperCase() : <UserRound size={19}/>}<span>{email?'Account':'Sign in'}</span></button>
+    </div></header>
+    <main>
+      <section className="chat">
+        <div className="row title"><h2><Sparkles size={20} fill="currentColor"/>Genie</h2>
+          <div className="tools">
+          <button className="icon" title={voice?'Mute speech':'Read replies aloud'} aria-label="Read replies aloud" aria-pressed={voice} onClick={()=>{if(voice) window.speechSynthesis?.cancel();speak(!voice)}}>{voice?<Volume2/>:<VolumeOff/>}</button>
+          <button disabled={busy} onClick={async()=>{try{await api('chat',undefined,'DELETE');setMessages([]);write('');warn('');input.current?.focus()}catch(err){guard(err)}}}><RotateCcw size={15}/>New chat</button>
+          </div>
+        </div>
+        <div className="feed">
+        {!messages.length ? <Welcome send={send}/> : <div className="thread">
+          {messages.map(({message,result:r},i)=>{
+            const current = i===messages.length-1
+            const order = r.order
+            const orderState = order && (status[order.order_id] || order.status)
+            return <article key={i}><div className="bubble">{message}</div>
+            <div className="answer"><Genie small/><div>
+              {r.calls.length>0 && <details className="trace"><summary>{r.calls.length} tool call{r.calls.length===1?'':'s'}</summary>
+                {r.calls.map((t,k)=><div key={k}><code>{t.name}</code><span>{t.detail} · {t.ms} ms</span></div>)}</details>}
+              <p aria-live={current?'polite':'off'}>{current && busy && live ? live : r.text}</p>
+              {r.card&&<Approval card={r.card} send={send} active={current && !busy && cart.revision===r.card.cart.revision}/>}
+              {order && orderState && <div className="tracking" role="status"><Clock3 size={17}/><b>{statusLabel(orderState)}</b>
+                {current && ['PLACED','ACCEPTED'].includes(orderState)&&<button className="link" onClick={()=>send('Cancel my order')}>Cancel order</button>}</div>}
+            </div></div></article>
+          })}
+          <div ref={end}/>
+        </div>}
+        </div>
+        <footer>
+          {error && <div className="notice" role="alert">{error}<button onClick={()=>warn('')} aria-label="Dismiss"><X size={15}/></button></div>}
+          <form className="composer" onSubmit={e=>{e.preventDefault();void send(text)}}>
+            <input ref={input} aria-label="Message Genie" maxLength={1000} placeholder={mic?'Listening…':'Ask Genie for a dish, cuisine or craving…'} value={text} onChange={e=>write(e.target.value)}/>
+            <button type="button" className="icon" aria-label={mic?'Stop listening':'Voice input'} onClick={record}>{mic?<Square fill="currentColor"/>:<Mic/>}</button>
+            <button className="send" aria-label="Send message" disabled={busy || !text.trim()}><ArrowUp size={22}/></button>
+          </form>
+          <small>Genie can make mistakes. Check your order before confirming.</small>
+        </footer>
+      </section>
+      <div className={'side '+(dialog==='cart'?'open':'')} onClick={e=>{if(e.target===e.currentTarget)modal('')}}>
+        <CartPanel cart={cart} send={send} busy={busy} edit={preferences} profile={profile} close={()=>modal('')}/>
+      </div>
+    </main>
+    {(dialog==='login' || dialog==='preferences') && <Account email={email} initial={profile} auth={dialog==='login'} close={()=>modal('')} refresh={()=>location.reload()}/>}
+    {dialog==='orders'&&<Dialog title="Order history" close={()=>modal('')}>
+      {!history.length?<p>You haven’t placed an order yet.</p>:history.map(o=><div className="history" key={o.order_id}>
+        <div className="row"><b>{o.restaurant}</b>₹{o.total}</div>
+        <small>#{o.order_id.slice(0,8)} · {new Date(o.placed_at).toLocaleDateString('en-IN')} · {statusLabel(o.status)}</small>
+      </div>)}
+    </Dialog>}
+  </>
+}
+createRoot(document.getElementById('root')!).render(<App/>)

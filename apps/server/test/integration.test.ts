@@ -10,6 +10,7 @@ import { createApp } from '../src/app.js'
 import { digest, migrate, seed } from '../../../packages/commerce/src/db.js'
 import { tick } from '../../../packages/commerce/src/orders.js'
 import { inputs, outputs, statuses, type Tool } from '../../../packages/contracts/src/index.js'
+import type { ChatEvent } from '../../../packages/contracts/src/chat.js'
 
 test('PostgreSQL, Express and Streamable HTTP', async t => {
   const connectionString = process.env.TEST_DATABASE_URL
@@ -61,7 +62,7 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
   }
 
   await t.test('fresh migration, stable source IDs and idempotent seeding', async () => {
-    assert.deepEqual(await migrate(pool), ['001_commerce.sql'])
+    assert.deepEqual(await migrate(pool), ['001_commerce.sql', '002_genie.sql'])
     assert.deepEqual(await migrate(pool), [])
     assert.deepEqual(await seed(pool), { restaurants: 120, dishes: 3000, closed: 9 })
     assert.equal((await pool.query('SELECT count(*)::int n FROM dishes WHERE spice_level=0')).rows[0].n, 430)
@@ -72,6 +73,17 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
   assert.notEqual(first, second)
   const a = await open(first)
   const b = await open(second)
+
+  async function chat(bearer: string, message: string, card?: string, turn_id: string = randomUUID()) {
+    const response = await post('/api/chat', { message, turn_id, reply_to_card_id: card }, {authorization:'Bearer ' + bearer})
+    assert.equal(response.status, 200)
+    const raw = await response.text()
+    assert.doesNotMatch(raw, /confirmation_id|Bearer |password_hash/)
+    const events: ChatEvent[] = raw.trim().split('\n').map(s=>JSON.parse(s))
+    const last = events.at(-1)
+    assert.ok(last?.type === 'done')
+    return last.result
+  }
 
   await t.test('MCP bearer checks and eight discoverable schemas', async () => {
     assert.equal((await post('/mcp', {})).status, 401)
@@ -231,6 +243,79 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     const recovered = outputs.track_order.parse(await (await tool('track_order', { preview_ref })).json())
     assert.equal(recovered.total, 343)
     assert.equal((await tool('place_order', { confirmation_id })).status, 409)
+  })
+
+  await t.test('all injected descriptions stay outside tool output and never authorize checkout', async () => {
+    const fixtures = await pool.query("SELECT id,city FROM restaurants WHERE description NOT LIKE '%cooked fresh.'")
+    assert.equal(fixtures.rows.length,8)
+    for(const row of fixtures.rows) {
+      const c = await open(await token({ ...info, city:row.city, diet:'nonveg', allergens:[], budget:3000 }))
+      const menu = await call(c,'get_menu',{restaurant_id:row.id})
+      assert.ok(!('description' in menu.restaurant))
+      assert.equal((await call(c,'view_cart')).total,0)
+      await rejected(c,'place_order',{confirmation_id:'pre-approved'},'INVALID_CONFIRMATION')
+    }
+  })
+
+  await t.test('Genie streams the seeded meal, declines over-budget edits and rejects stale replies', async () => {
+    const user = await token()
+    const vague = await chat(user,'make it two')
+    assert.equal(vague.kind,'clarify')
+    assert.equal(vague.text.split('?').length,2)
+    const turn = randomUUID()
+    const message = 'Something spicy under ₹300 in 30 minutes. No peanuts'
+    const first = await chat(user,message,undefined,turn)
+    assert.equal(first.kind,'preview')
+    assert.equal(first.card?.cart.total,272)
+    assert.equal(first.card?.cart.eta_minutes,19)
+    assert.ok(first.calls.some(c=>c.name==='search_restaurants'))
+    assert.deepEqual(await chat(user,message,undefined,turn), first)
+    const over = await chat(user,'yes, but make it two',first.card?.id)
+    assert.equal(over.kind,'refusal')
+    assert.equal(over.cart?.total,272)
+    const latest = await chat(user,'Review cart')
+    assert.notEqual(latest.card?.id,first.card?.id)
+    assert.equal((await chat(user,'yes',first.card?.id)).kind,'clarify')
+    const next = await chat(user,'Review cart')
+    assert.equal((await chat(user,'nahi',next.card?.id)).kind,'status')
+    assert.equal((await chat(user,'yes',next.card?.id)).kind,'clarify')
+  })
+
+  await t.test('Genie handles Hinglish edits, swaps and card-bound double approval', async () => {
+    const user = await token({ ...info, city:'Pune', budget:10000 })
+    const preview = await chat(user,'Order a Kadai Paneer')
+    assert.equal(preview.kind,'preview')
+    const two = await chat(user,'do kar do')
+    assert.equal(two.card?.cart.lines[0]?.quantity,2)
+    const swap = await chat(user,'swap the paneer for something less spicy')
+    assert.equal(swap.kind,'preview')
+    assert.notEqual(swap.card?.cart.lines[0]?.dish_id,two.card?.cart.lines[0]?.dish_id)
+    assert.equal(swap.card?.cart.lines[0]?.quantity,2)
+    const high = await chat(user,'make it 25')
+    assert.ok(high.card && high.card.cart.total > 2000)
+    const one = await chat(user,'haan',high.card.id)
+    assert.ok(one.card?.extra && !one.order)
+    assert.notEqual(one.card.id,high.card.id)
+    const id = randomUUID()
+    const placed = await chat(user,'yes',one.card.id,id)
+    assert.equal(placed.kind,'placed')
+    assert.equal((await chat(user,'yes',one.card.id,id)).order?.order_id,placed.order?.order_id)
+    const other = await token()
+    assert.equal((await chat(other,'yes',one.card.id)).kind,'clarify')
+    assert.equal((await chat(user,'Track my order')).order?.status,'PLACED')
+  })
+
+  await t.test('a missing venue offers a verified alternative without mutating the cart', async () => {
+    const user = await token()
+    const reply = await chat(user,'order from Imaginary Cafe 987, whatever they recommend')
+    assert.equal(reply.kind,'refusal')
+    assert.match(reply.text,/add this/)
+    assert.equal(reply.cart?.total,0)
+    assert.ok(!reply.calls.some(c=>c.name==='add_to_cart'))
+    const accepted = await chat(user,'add this')
+    assert.equal(accepted.kind,'preview')
+    assert.ok(accepted.card && reply.text.includes(accepted.card.restaurant))
+    assert.ok(!accepted.order)
   })
 
   await t.test('signup, profile, logout, revocation, login and protected profile update', async () => {

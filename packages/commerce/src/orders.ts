@@ -9,33 +9,34 @@ import { requireRule } from './policy.js'
 const stepMs = 15_000
 const nextStep = (ms: number) => new Date(ms + stepMs)
 export type Clock = () => number
+export type GenieContext = { nextCard: string, replyTo?: string | undefined }
 
-async function issue(db: DB, user: User, cart: Cart, ref: string, expires: Date, stage: Challenge['stage']) {
+async function issue(db: DB, user: User, cart: Cart, ref: string, expires: Date, stage: Challenge['stage'], ctx?: GenieContext) {
   const secret = randomBytes(32).toString('base64url')
-  await db.query('INSERT INTO challenges(digest,owner_id,preview_ref,stage) VALUES ($1,$2,$3,$4)',
-    [digest(secret), user.owner_id, ref, stage])
+  await db.query('INSERT INTO challenges(digest,owner_id,preview_ref,stage,card_id) VALUES ($1,$2,$3,$4,$5)',
+    [digest(secret), user.owner_id, ref, stage, ctx?.nextCard])
   return {
     confirmation_id: secret, preview_ref: ref, expires_at: expires.toISOString(), cart,
     destination: `${user.city} · ${user.address.slice(0, 4)}…`,
   }
 }
 
-export async function preview(db: DB, user: User, input: Input<'preview_order'>, clock: Clock) {
+export async function preview(db: DB, user: User, input: Input<'preview_order'>, clock: Clock, ctx?: GenieContext) {
   const { quote, cart } = await basket(db, user, { preview: input })
   await revoke(db, user.owner_id)
   const expires = new Date(clock() + 5 * 60_000)
   const row = await db.query('INSERT INTO previews(owner_id,quote,expires_at) VALUES ($1,$2,$3) RETURNING ref',
     [user.owner_id, quote, expires])
-  const approval = await issue(db, user, cart, row.rows[0].ref, expires, 'initial')
+  const approval = await issue(db, user, cart, row.rows[0].ref, expires, 'initial', ctx)
   return { ...approval, requires_extra_confirmation: cart.total > 2000 }
 }
 
-export async function place(db: DB, user: User, input: Input<'place_order'>, clock: Clock) {
+export async function place(db: DB, user: User, input: Input<'place_order'>, clock: Clock, ctx?: GenieContext) {
   const owner = user.owner_id
   const key = digest(input.confirmation_id)
   // Match the lock order used by cart edits before touching the challenge.
   await db.query('SELECT 1 FROM carts WHERE owner_id=$1 FOR UPDATE', [owner])
-  const result = await db.query(`SELECT p.ref,p.quote,p.expires_at,c.stage,c.state FROM challenges c
+  const result = await db.query(`SELECT p.ref,p.quote,p.expires_at,c.stage,c.state,c.card_id FROM challenges c
     JOIN previews p ON p.ref=c.preview_ref AND p.owner_id=c.owner_id
     WHERE c.digest=$1 AND c.owner_id=$2 AND c.state='active' FOR UPDATE OF p,c`, [key, owner])
   const approval = result.rows[0]
@@ -44,8 +45,10 @@ export async function place(db: DB, user: User, input: Input<'place_order'>, clo
   const now = clock()
   const decision = decideCheckout({
     ownerId: owner, state: approval.state, stage: approval.stage, expiresAtMs: approval.expires_at.getTime(),
-    quote: approval.quote, audience: { kind: 'external' },
-  }, { ownerId: owner, nowMs: now, origin: { kind: 'external' } },
+    quote: approval.quote, audience: approval.card_id
+      ? { kind: 'genie', conversationId: owner, cardId: approval.card_id } : { kind: 'external' },
+  }, { ownerId: owner, nowMs: now, origin: ctx
+    ? { kind: 'genie', conversationId: owner, replyToCardId: ctx.replyTo ?? '' } : { kind: 'external' } },
   { eligible: true, quote, effectiveBudget: cart.effective_budget })
   if (decision.action === 'reject') requireRule(false, decision.code, 'Review the cart and request a fresh preview.')
   const consumed = await db.query(`UPDATE challenges SET state='consumed'
@@ -55,7 +58,7 @@ export async function place(db: DB, user: User, input: Input<'place_order'>, clo
   if (decision.action === 'rotate') {
     return {
       status: 'NEEDS_SECOND_CONFIRMATION',
-      approval: await issue(db, user, cart, approval.ref, approval.expires_at, 'extra'),
+      approval: await issue(db, user, cart, approval.ref, approval.expires_at, 'extra', ctx),
     }
   }
   const order = await db.query(`INSERT INTO orders

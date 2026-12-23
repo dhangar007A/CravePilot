@@ -1,4 +1,4 @@
-name: Commerce and MCP
+name: Commerce, MCP and Genie
 
 on: [push, pull_request]
 
@@ -39,3 +39,15 @@ jobs:
       - run: npm run test:integration
         env:
           TEST_DATABASE_URL: postgresql://postgres:ci-test-only@127.0.0.1:5432/cravepilot_test
+      - name: Exercise Genie over HTTP and in Chrome
+        env:
+          DATABASE_URL: postgresql://postgres:ci-test-only@127.0.0.1:5432/cravepilot_test
+        run: |
+          node dist/scripts/database.js migrate
+          node dist/scripts/database.js seed
+          node dist/apps/server/src/main.js &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health
+          npm run eval
+          npm run test:e2e

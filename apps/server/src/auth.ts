@@ -53,6 +53,19 @@ function signedIn(res: Response, session: { token: string }) {
 }
 
 export function identity(app: Express, pool: Pool) {
+  app.post('/api/guest', async (_req, res) => {
+    const session = await transaction(pool, async db => {
+      const location = (await db.query("SELECT avg(lat) lat,avg(lng) lng FROM restaurants WHERE city='Bengaluru'")).rows[0]
+      requireRule(location.lat !== null, 'NOT_FOUND', 'Seed the catalogue first.')
+      return create(db, { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500, address: 'Bengaluru centre', ...location })
+    })
+    signedIn(res, session)
+  })
+  app.get('/api/account', async (req, res) => {
+    const { owner } = await authenticate(pool, req)
+    const { rows } = await pool.query('SELECT email FROM users WHERE id=$1', [owner])
+    res.json({ email: rows[0].email })
+  })
   app.post('/api/eval/token', async (req, res) => {
     const p = evalProfile.parse(req.body)
     res.json(await transaction(pool, async db => {
