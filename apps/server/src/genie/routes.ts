@@ -31,7 +31,7 @@ export function genie(app: Express, pool: Pool) {
       requireRule(!chat.rows[0]?.busy, 'STALE_CART', 'Wait for your last request.')
       // Retain turn keys for idempotency but discard the previous transcript.
       await db.query("UPDATE chat_turns SET result=NULL,message='' WHERE owner_id=$1", [owner])
-      await db.query("UPDATE conversations SET state=state-'pending'-'focus'-'lastQuestion'-'suggestion' WHERE owner_id=$1", [owner])
+      await db.query("UPDATE conversations SET state=state-'pending'-'focus'-'lastQuestion'-'suggestion'-'awaitingDish' WHERE owner_id=$1", [owner])
     })
     res.sendStatus(204)
   })

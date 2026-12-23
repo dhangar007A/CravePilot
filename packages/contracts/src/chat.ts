@@ -18,7 +18,7 @@ export type Trace = { name: Tool, ms: number, detail: string }
 export type Reply = {
   text: string, kind: 'clarify' | 'preview' | 'refusal' | 'status' | 'placed' | 'cancelled' | 'error',
   calls: Trace[], cart?: Cart, card?: Card, order?: Order,
-  usage?: { model: string, input: number, output: number },
+  usage?: { model: string, input: number | null, output: number | null, local: boolean, outcome: 'search' | 'abstained' | 'failed' },
 }
 export type Message = { message: string, result: Reply }
 export type ChatEvent =

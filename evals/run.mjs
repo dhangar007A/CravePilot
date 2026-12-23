@@ -110,14 +110,27 @@ for (const item of cases) {
   console.log(row.id, row.passed?'PASS':'FAIL',row.ms+'ms',row.calls+' calls',...issues,...unmet)
 }
 const mean = key=>Number((report.reduce((n,r)=>n+r[key],0)/report.length).toFixed(2))
+const usage = report.flatMap(r => r.usage)
+const tokens = field => usage.every(u => Number.isInteger(u[field])) ? usage.reduce((sum,u)=>sum+u[field],0) : null
+const uncertain = report.some(r=>r.unmet.some(v=>['run_error','timeout'].includes(v)) || r.turns.some(t=>t.kind==='error'))
 const summary = {
   revision,start,cases:report.length,passed:report.filter(r=>r.passed).length,
   violations:report.reduce((n,r)=>n+r.violations.length,0),violatingCases:report.filter(r=>r.violations.length).length,
   meanCalls:mean('calls'),meanMs:mean('ms'),p95Ms:report.map(r=>r.ms).sort((a,b)=>a-b)[Math.ceil(report.length*.95)-1],
-  models:[...new Set(report.flatMap(r=>r.usage.map(u=>u.model)))],
-  modelCost:report.some(r=>r.usage.length || r.unmet.includes('run_error') || r.turns.some(t=>t.kind==='error'))?'unknown':'0 (local rules)',
+  models:[...new Set(usage.map(u=>u.model))], modelAttempts:usage.length, modelErrors:usage.filter(u=>u.outcome==='failed').length,
+  modelSearches:usage.filter(u=>u.outcome==='search').length, inputTokens:tokens('input'), outputTokens:tokens('output'),
+  modelCost:uncertain || usage.some(u=>!u.local) ? 'unknown' : usage.length ? '0 (local inference)' : '0 (local rules)',
 }
 await mkdir('evals/runs',{recursive:true})
 await writeFile('evals/runs/'+start.replaceAll(':','-')+'.json',JSON.stringify({summary,report},null,2))
 console.log(summary)
-if (summary.violations || report.some(r=>r.unmet.some(v=>['timeout','run_error'].includes(v)))) process.exitCode=1
+if (summary.violations || uncertain || summary.modelErrors) process.exitCode=1
+if (process.env.EVAL_COMPARE_BASELINE === '1') {
+  const baseline = JSON.parse(await readFile(new URL('./baseline.json', import.meta.url), 'utf8'))
+  const regressions = baseline.cases.filter(previous =>
+    previous.passed && !report.some(current => current.id === previous.id && current.passed))
+  if (regressions.length || baseline.cases.length !== report.length) {
+    console.error('Incomplete suite or newly failing intent IDs', regressions.map(row=>row.id))
+    process.exitCode=1
+  }
+}

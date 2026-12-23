@@ -71,7 +71,11 @@ Open [Genie](http://127.0.0.1:3000/) in Chrome. The first visit creates a guest 
 
 The microphone fills the text box for review. The speaker reads replies aloud. Support varies by browser and speech services may send audio to their provider. Typed Hinglish commands include “do kar do”, “haan” and “nahi”. [Image provenance and prompt](docs/ASSETS.md).
 
-**Optional model** — Set `GENIE_CHAT_URL`, `GENIE_MODEL` and `GENIE_API_KEY` in the server's ignored `.env` to enable a Chat Completions-compatible search tool fallback. This sends unmatched request text to the provider and may incur charges. By default the service uses local language rules. Free-form phrasing is limited. Models cannot authorize purchases.
+**Optional model** — Genie uses local rules by default. The optional server adapter sends unmatched request text to a Chat Completions endpoint with a single search tool. It accepts one validated search term. A suggested result requires “add this” followed by a separate checkout approval. The adapter has passed fixture tests. Live inference remains unverified.
+
+For Windows x64, run `powershell -ExecutionPolicy Bypass -File scripts/model-local.ps1 start`. The script downloads a pinned llama.cpp CPU build and Qwen3 0.6B Q8 weights into ignored `.local` storage, verifies SHA-256 and starts on loopback. Rerun to resume an interrupted transfer. Set `GENIE_CHAT_URL=http://127.0.0.1:18083/v1/chat/completions` and `GENIE_MODEL=genie-qwen` in `.env` with a blank `GENIE_API_KEY`, then restart the app. Use `stop` to stop the model. This loopback endpoint works only on the same machine as the app.
+
+For an external provider, configure an HTTPS endpoint, model and key on the server only. Requests may contain personal information and incur charges. The Render configuration leaves the model disabled. The evaluator counts attempted calls, validated proposals, errors and reported tokens. Unavailable token counts are null. External billing is unknown without a verified tariff.
 
 ### Test token and MCP connection
 

@@ -11,12 +11,12 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 - [x] **2. User and cart.** Signup, login, logout, profile updates, eval tokens and authenticated commerce routes tested with separate users. The spicy Bengaluru search returned D2114 at ₹272 and 19 minutes.
 - [x] **3. Checkout.** `npm run test:integration` passed 11 scenarios with network and database calls. Checks include a two-client race, lock-wait expiry, rollback, receipt recovery, second approval, delivery and terminal cancellation.
 - [x] **4a. Local MCP.** The official SDK client exercised all eight tools over HTTP. Inspector CLI 1.0.9 independently listed all eight and returned 18 compatible R001 dishes for the README test profile.
-- [ ] **4b. Public access.** Deploy with owner authorization and verify HTTPS, headers, persistence and streaming. Repeat external client checks on the public URL.
+- [ ] **4b. Public access.** Owner approved free Render resources only. [Blueprint](../render.yaml), clean Linux build and [two-user smoke test](../scripts/smoke.mjs) verified locally or in CI. Connect Render, confirm free capacity, deploy and verify HTTPS, headers, persistence and streaming. Repeat external client checks on the public URL.
 
 ## 24 December · Make Genie usable
 
 - [x] **5a. Genie.** Local intent matching, real MCP transport, streamed calls, context-aware edits, card-bound approval and extra confirmation passed local integration tests.
-- [ ] **5b. Model.** Verify the optional structured search adapter with an authorized provider, test unfamiliar phrasing and measure cost.
+- [ ] **5b. Model.** The adapter passes HTTP fixture tests for a valid search, invalid calls, price overrides and outages. Test the optional [local runtime](../scripts/model-local.ps1) with real weights and document inference quality and usage separately.
 - [x] **6. Web.** Chrome tests passed for sign in, registration, mobile edits, refresh, previews, live status and cancellation.
 - [x] **7. Local evaluation.** All 40 cases exercised through chat and MCP. [Baseline](../evals/baseline.json) records 34 successes, 6 unmet cases and no observed violations. Repeat with a live model before submission.
 

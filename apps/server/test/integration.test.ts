@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import pg from 'pg'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -13,6 +14,10 @@ import { inputs, outputs, statuses, type Tool } from '../../../packages/contract
 import type { ChatEvent } from '../../../packages/contracts/src/chat.js'
 
 test('PostgreSQL, Express and Streamable HTTP', async t => {
+  // Never contact a configured provider during the deterministic suite.
+  delete process.env.GENIE_CHAT_URL
+  delete process.env.GENIE_MODEL
+  delete process.env.GENIE_API_KEY
   const connectionString = process.env.TEST_DATABASE_URL
   assert.ok(connectionString && new URL(connectionString).pathname.endsWith('_test'), 'TEST_DATABASE_URL must target a *_test database')
   const schema = 'test_' + randomUUID().replaceAll('-', '')
@@ -292,6 +297,84 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     const next = await chat(user,'Review cart')
     assert.equal((await chat(user,'nahi',next.card?.id)).kind,'status')
     assert.equal((await chat(user,'yes',next.card?.id)).kind,'clarify')
+  })
+
+  await t.test('a follow-up keeps the stricter total, ETA and every food exclusion', async () => {
+    const user = await token({ ...info, allergens:[], budget:900 })
+    const question = await chat(user, 'something nice under ₹300 in 50 minutes, no peanuts and dairy')
+    assert.equal(question.kind, 'clarify')
+    assert.equal(question.cart?.total, 0)
+    const answer = await chat(user, 'dosa under ₹700, without eggs or cashews')
+    assert.equal(answer.kind, 'preview', answer.text)
+    assert.equal(answer.card?.cart.effective_budget, 299)
+    assert.equal(answer.card?.cart.constraints.max_eta_minutes, 50)
+    assert.deepEqual(answer.card?.cart.constraints.exclude_allergens, ['dairy','egg','peanut','tree_nut'])
+    const before = answer.card?.cart
+    for (const message of ["don't make it two", "make it cheaper", 'add dosa without dairy and sesame', 'no peanuts and kiwi, add dosa']) {
+      const blocked = await chat(user,message)
+      assert.ok(['clarify','refusal'].includes(blocked.kind), blocked.text)
+      assert.deepEqual(blocked.cart,before)
+      assert.deepEqual(blocked.calls.map(c=>c.name),['view_cart'])
+    }
+    const other = await token({ ...info, budget:1000 })
+    const two = await chat(other,'mujhe do dosa chahiye ₹700 ke andar, bina moongfali aur doodh')
+    assert.equal(two.card?.cart.lines[0]?.quantity,2, two.text)
+    assert.equal(two.card?.cart.effective_budget,700)
+    assert.deepEqual(two.card?.cart.constraints.exclude_allergens,['dairy','peanut'])
+  })
+
+  await t.test('a provider can suggest a search only, never edit, override limits or place', async t => {
+    const requests: string[] = []
+    let response: unknown = {}
+    let status = 200
+    const provider = createServer(async (req,res) => {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      requests.push(body)
+      res.writeHead(status, { 'content-type':'application/json' }).end(JSON.stringify(response))
+    }).listen(0,'127.0.0.1')
+    await once(provider,'listening')
+    t.after(() => {
+      provider.close()
+      delete process.env.GENIE_MODEL
+      delete process.env.GENIE_CHAT_URL
+    })
+    process.env.GENIE_MODEL = 'fixture'
+    process.env.GENIE_CHAT_URL = 'http://127.0.0.1:' + (provider.address() as AddressInfo).port
+    const user = await token()
+    const tool = (name:string,args:unknown) => ({ function:{name,arguments:JSON.stringify(args)} })
+    const search = tool('search_restaurants',{query:'dosa'})
+    const reply = (...tool_calls:unknown[]) => ({
+      choices:[{message:{tool_calls}}],usage:{prompt_tokens:10,completion_tokens:5},
+    })
+    for (const invalid of [
+      reply(tool('place_order',{})), reply(search,search),
+      reply(tool('search_restaurants',{query:'dosa',max_price:1000})),
+      reply({function:{name:'search_restaurants',arguments:'{'}}),
+    ]) {
+      response = invalid
+      const result = await chat(user,'crispy crepe under ₹300')
+      assert.equal(result.kind,'clarify')
+      assert.equal(result.usage?.outcome,'failed')
+      assert.deepEqual(result.calls.map(c=>c.name),['view_cart'])
+    }
+    status = 503
+    assert.equal((await chat(user,'crispy crepe')).usage?.outcome,'failed')
+    status = 200
+    response = reply(search)
+    const offer = await chat(user,'crispy crepe')
+    assert.equal(offer.kind,'status',offer.text)
+    assert.equal(offer.cart?.total,0)
+    assert.deepEqual(offer.usage,{model:'fixture',input:10,output:5,local:true,outcome:'search'})
+    const added = await chat(user,'add this')
+    assert.equal(added.card?.cart.effective_budget,299)
+    assert.equal((await chat(user,'yes',added.card?.id)).kind,'placed')
+    assert.equal(requests.length,6)
+    for (const body of requests) {
+      assert.ok(!body.includes(user))
+      assert.doesNotMatch(body,/place_order|confirmation_id|owner_id|Bengaluru|peanut/)
+      assert.equal(JSON.parse(body).tools.length,1)
+    }
   })
 
   await t.test('Genie handles Hinglish edits, swaps and card-bound double approval', async () => {
