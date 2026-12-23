@@ -1,6 +1,6 @@
 # Interface and safety contract
 
-The brief fixes the token route, the authenticated MCP path, eight tool names and the requirement for a valid confirmation ID. The [shared runtime schemas](../packages/contracts/src/index.ts) define the implemented request and result shapes. Genie-specific behavior below is planned.
+The brief fixes the token route, authenticated MCP path, eight tool names and the requirement for a valid confirmation ID. The [commerce schemas](../packages/contracts/src/index.ts) and [chat types](../packages/contracts/src/chat.ts) define the implemented interfaces.
 
 ## Identity
 
@@ -36,7 +36,7 @@ Cart fields include revision, restaurant, lines with item ID, name, quantity, un
 - `add_to_cart` defaults to `action=add` and quantity 1. `set` changes the absolute quantity. `remove` removes the identified line. `replace` swaps out `replace_dish_id` for `dish_id` atomically and preserves quantity unless supplied. Require positive integers for supplied quantities. Reject conflicting fields and cross-restaurant additions without changing the cart.
 - Enforce the stored profile on every path. Veg allows only `veg`. Jain also requires `jain_friendly=true`. Eggetarian allows `veg` and `egg`. Nonveg allows all three. Any profile allergen intersection blocks the dish. Reject unsupported safety inputs explicitly. Additional restrictions can narrow a profile.
 - `constraints` can carry request-specific diet, excluded allergens, maximum total, spice range and ETA. Persist active restrictions across edits. Validate against the full resulting cart. Only an explicit user change may relax a request. A model cannot rewrite profile settings.
-- Treat “under ₹300” as strictly less than ₹300 and “up to ₹300” as inclusive. Sum price times quantity with no hidden fees. A saved default budget guides search and blocks silent overruns. If exceeded, ask for a revised limit before continuing. For Genie, accept a deliberate one-order change in a separate user turn. External clients can direct the user to update their profile. A fresh preview is always required.
+- Treat “under ₹300” as strictly less than ₹300 and “up to ₹300” as inclusive. Sum price times quantity. The default budget blocks overruns. Raising the profile budget requires explicit preference edits. To reset stricter request limits, empty the cart and request a new preview.
 
 ### Confirmation protocol
 
@@ -47,9 +47,9 @@ Cart fields include revision, restaurant, lines with item ID, name, quantity, un
 
 ### Stale replies and lost responses
 
-The two Genie-specific requirements below are for the next milestone. External clients can already recover receipts using the third rule.
+Genie uses one authenticated conversation per owner. External clients use the same preview and placement tools with an ordinary bearer token.
 
-- Record a fresh non-secret `card_id` for each Genie approval step. A user approval turn carries the conversation ID, unique client turn ID and `reply_to_card_id`. The controller must match the pending card before it calls MCP. A delayed yes cannot migrate to the current card. Consume each client turn once.
+- Record a fresh non-secret `card_id` for each approval step. Chat turns carry a unique `turn_id`, the message and an optional `reply_to_card_id`. Only a new affirmative turn bound to the pending card may call placement. Completed retries replay the stored reply.
 - Bind Genie approvals to the authenticated server-side conversation and card through the internal credential context. The MCP arguments for placement remain exactly `{"confirmation_id":"..."}`. Public callers cannot set an approval stage, client identity or Genie context. The external path still requires a valid secret for each stage.
 - Save the owner-scoped `preview_ref` before sending placement. On a transport timeout, use `track_order({"preview_ref":"..."})` to recover the existing order. A missing receipt can mean a transaction is still in progress. Reconcile under the cart lock before replacing a preview. Never treat a timeout as permission to place again. Reject unknown or foreign references identically. The reference grants no write authority.
 

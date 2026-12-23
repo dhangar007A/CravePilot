@@ -1,8 +1,8 @@
 # CravePilot · Twiggy and Genie
 
-Twiggy is a six-city food delivery prototype for India AI Open. The goal is to let Genie and third-party assistants use the same authenticated MCP tools to find meals, review a cart and place a simulated order.
+Twiggy is a six-city food delivery prototype for India AI Open. Genie and third-party assistants share eight authenticated MCP tools to find meals, review a cart and place a simulated order.
 
-**Current status** — The PostgreSQL commerce API, order simulator and all eight authenticated MCP tools run locally. Verified with the official SDK client and MCP Inspector CLI. Genie chat, the browser UI, live intent evaluations and public deployment remain to be built.
+**Current status** — React, Genie, PostgreSQL commerce, order simulation and MCP run locally. Public deployment and verification of the optional model provider remain open.
 
 **Repository** — [dhangar007A/CravePilot](https://github.com/dhangar007A/CravePilot)
 
@@ -52,6 +52,19 @@ npm run dev
 
 The seed imports the restaurant and dish JSON in one transaction. Repeating it restores the source catalogue and leaves users, carts and order history intact. Check [API readiness](http://127.0.0.1:3000/health). For a compiled build use `npm start`. The default host is loopback. Stop a foreground server with Ctrl+C, then use `.\scripts\postgres-local.ps1 stop` for the Windows cluster.
 
+### Try Genie
+
+Open [Genie](http://127.0.0.1:3000/) in Chrome. The first visit creates a guest session for a Bengaluru vegetarian with a ₹500 budget. Edit preferences before ordering. Guest carts and account carts are separate. Adjust the map coordinates when changing the delivery address.
+
+1. Ask “Something spicy under ₹300 in 30 minutes, no peanuts”. Expand the tool trace.
+2. Say “make it two”. The cap applies to the entire cart. If an edit fails, select **Review order** for a fresh preview.
+3. Choose **Place order** or type “yes” in a separate turn. Watch status updates in chat and cancel before preparation starts.
+4. To test extra approval, start with an empty Pune cart, set a ₹10,000 budget and request “10 kadai paneer”. The second approval must reference the new card.
+
+The microphone fills the text box for review. The speaker reads replies aloud. Support varies by browser and speech services may send audio to their provider. Typed Hinglish commands include “do kar do”, “haan” and “nahi”. [Image provenance and prompt](docs/ASSETS.md).
+
+**Optional model** — Set `GENIE_CHAT_URL`, `GENIE_MODEL` and `GENIE_API_KEY` in the server's ignored `.env` to enable a Chat Completions-compatible search tool fallback. This sends unmatched request text to the provider and may incur charges. By default the service uses local language rules. Free-form phrasing is limited. Models cannot authorize purchases.
+
 ### Test token and MCP connection
 
 Run in a second PowerShell terminal. Every request creates an independent test user. The token expires after 24 hours.
@@ -79,10 +92,14 @@ Orders are simulated. The status changes every 15 seconds, with cancellation all
 
 ## Evaluation results
 
-The backend suite covers 10 unit tests and 11 integration scenarios. The live Genie intent evaluation has not run yet.
+Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 1 5 6` for a subset. Each run creates fresh simulated users and orders. The [runner](evals/run.mjs) sends original requests through chat, records tool calls, checks observed carts against the catalogue, approves eligible previews in separate turns and reads receipts independently. Reports go to `evals/runs/`. Run `npm run test:e2e` with Chrome installed for the browser tests.
 
 | Run | Task success | Constraint violations | Mean tool calls | Mean and p95 latency | Cost |
 | --- | --- | --- | --- | --- | --- |
-| Live Genie, target 40 intents | Pending | Pending | Pending | Pending | Pending |
+| Local rules, 23 Dec 2026, [7f427a6](https://github.com/dhangar007A/CravePilot/commit/7f427a6) | 34/40 (85%) | 0 detected | 4.35 | 86.75 ms / 155 ms | ₹0 model cost |
 
-Before submission, add the live app and MCP URLs, tested install and run commands, environment variable names, model and run metadata, measured results, known limitations and a link to a sanitized report. See [scoring rules](evals/AGENTS.md).
+The [case report](evals/baseline.json) used local HTTP, PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Model cost excludes infrastructure. No external model ran. The 40 cases have 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
+
+**Six unmet cases** — Pune lacks paneer biryani for intent 5. The venue in intent 6 is absent. Delhi and Pune have no matching chicken biryani for 15 and 29. Mumbai and Hyderabad lack dessert venues for 20 and 34. All six remain in the denominator.
+
+**What changed after the first run** — Intent 6 initially produced a generic refusal. Genie now finds a compatible alternative and waits for “add this” before changing the cart. A missing venue still cannot test an injected description, so the case remains unverified. Separate tests cover eight affected venues, high-value approvals and stale consent. The local suite passed 10 unit tests, 15 integration scenarios and 3 browser tests.

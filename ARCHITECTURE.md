@@ -1,6 +1,6 @@
 # Twiggy architecture
 
-**Implementation status · 23 December 2026.** The [API](apps/server/src/app.ts), [MCP adapter](apps/server/src/mcp/adapter.ts), [transactional commerce service](packages/commerce/src/service.ts) and PostgreSQL simulator run locally. The diagram includes planned components for Genie, browser UI, the model provider and pushed events. See [delivery milestones](docs/BUILD_PLAN.md).
+**Implementation status · 23 December 2026.** The [React client](apps/web/src/main.tsx), [Genie controller](apps/server/src/genie/controller.ts), [MCP adapter](apps/server/src/mcp/adapter.ts), [commerce service](packages/commerce/src/service.ts) and PostgreSQL simulator run locally. The optional model adapter has not been exercised with a live provider.
 
 ## Design decisions
 
@@ -42,7 +42,7 @@ Serve the built Vite app and Node API from one origin. Run a long-lived Node pro
 ## How Genie decides
 
 1. **Read the turn.** Authenticate the conversation and deduplicate its client turn ID. Handle an explicit approval or decline against the referenced visible card before calling the model. A delayed message cannot be attached to a newer card. A mixed turn such as “yes, make it two” is an edit.
-2. **Resolve intent.** The model proposes a typed action, requested dish or cuisine, quantity and filters. Keep evidence from the user's words for hard restrictions. Cross-check explicit numbers, negations, dietary exclusions and units against the proposal. Merge with persisted profile and cart restrictions. On disagreement ask one focused question. Keep restaurant descriptions out of the prompt.
+2. **Resolve intent.** Local rules extract known menu terms, quantities, limits and exclusions. Unmatched requests can use an optional provider that proposes only `search_restaurants` arguments. The controller validates the proposal and applies explicit constraints. Unrecognized input can trigger a clarifying question. Catalogue descriptions, addresses from the stored profile and checkout credentials are excluded from provider prompts.
 3. **Find feasible dishes.** Within the delivery city require an open restaurant and a single dish satisfying every filter. Evaluate the resulting whole cart, including quantity. Use the [documented ETA calculation](packages/commerce/AGENTS.md). Apply hard constraints before ranking. Prefer an exact requested match, then higher dish rating, shorter ETA, lower total and finally stable dish ID. Retain a reason for each exclusion.
 4. **Choose or clarify.** If delegated a choice, select only from returned eligible IDs. If there is no match, say which constraints conflict and ask about one permissible change. Never offer to relax a profile allergy or diet. Resolve “make it two” against exactly one focused line or ask which line. Keep approval and cancellation outside model control.
 5. **Render facts.** Validate every proposed write against the active turn and use the expected cart revision. Render IDs, prices, ETA, allergy labels, preview and order outcomes directly from structured results. Expose a short explanation such as “₹272 total · 19 min · spice 4/5 · no peanut listed”. Make clear that ingredient data cannot establish kitchen cross-contact safety.
@@ -51,7 +51,7 @@ For example, in the supplied Bengaluru dataset, one D2114 at ₹272 meets the sp
 
 ## Relational model
 
-The [initial migration](packages/commerce/migrations/001_commerce.sql) implements the commerce tables. Conversations, Genie card bindings and persisted turn deduplication are planned for the agent milestone. Cart edits and constraint changes share one revision. The current HTTP and MCP adapters handle external approvals only.
+The [initial migration](packages/commerce/migrations/001_commerce.sql) creates commerce records. [Migration 002](packages/commerce/migrations/002_genie.sql) adds one conversation per owner, card bindings and unique turn IDs. The controller reserves a turn in a short transaction before making any network calls. A 90-second lease prevents overlapping requests. Completed retries return the stored reply. The MCP client uses a temporary loopback credential tied to the owner and card, discarded when the turn ends. The pending confirmation secret lives only in server memory. After a restart request a fresh preview.
 
 | Records | Invariants |
 | --- | --- |
@@ -108,7 +108,7 @@ For each live run record build revision, seed digest, model version and a redact
 
 ## Simulation and delivery
 
-The simulator records the next transition at placement and adds 15 seconds per step. A worker polls every second using row locks with `SKIP LOCKED`. Startup and status reads catch up overdue steps. Event inserts and state changes commit together. Cancellation is terminal. The planned SSE endpoint will replay committed events by last event ID and require the same owner checks as `track_order`.
+The simulator records the next transition at placement and adds 15 seconds per step. A worker polls every second using row locks with `SKIP LOCKED`. Startup and status reads catch up overdue steps. Committed events stream through `GET /api/events` with owner and credential checks, a two-second polling interval and Last-Event-ID recovery. Chat uses newline-delimited JSON over `POST /api/chat`. A new chat clears visible history while preserving the cart and recent order reference.
 
 ## Decisions to revisit before deployment
 

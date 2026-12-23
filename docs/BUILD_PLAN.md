@@ -15,9 +15,10 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 
 ## 24 December · Make Genie usable
 
-- [ ] **5. Agent.** Connect a tool-calling model through a provider adapter. Add typed conversation state, one-question clarification, quantity and swap operations, preview, explicit consent and extra high-value consent. First test five live flows including a refusal.
-- [ ] **6. Web.** Implement account and profile screens, streaming chat, visible tool results, cart reconciliation, order tracking and mobile layouts. Show a working order through Genie using the same MCP server. Verify refreshing mid-flow.
-- [ ] **7. Evaluation.** Add the scoring harness as soon as the first chat path works. Run all 40 original cases with fresh users. Keep supplemental safety and multi-turn cases separate. Record a failure before fixing it and add a regression test.
+- [x] **5a. Genie.** Local intent matching, real MCP transport, streamed calls, context-aware edits, card-bound approval and extra confirmation passed local integration tests.
+- [ ] **5b. Model.** Verify the optional structured search adapter with an authorized provider, test unfamiliar phrasing and measure cost.
+- [x] **6. Web.** Chrome tests passed for sign in, registration, mobile edits, refresh, previews, live status and cancellation.
+- [x] **7. Local evaluation.** All 40 cases exercised through chat and MCP. [Baseline](../evals/baseline.json) records 34 successes, 6 unmet cases and no observed violations. Repeat with a live model before submission.
 
 ## 25 December · Verify and submit
 
@@ -46,4 +47,4 @@ Implement `npm run dev`, `npm run db:migrate`, `npm run db:seed`, `npm run typec
 
 ## Next implementation assignment
 
-> Follow AGENTS.md and start milestone 5. Use the real MCP endpoint, bind approvals to conversation cards, and test clarification, edits, refusal and two-step approval with a deterministic provider adapter. Keep live model evaluation separate from offline tests. Arrange remote deployment independently of local development.
+> Follow AGENTS.md. Next verify an authorized model provider, broaden intent handling and repeat the evaluation. Keep public deployment and its external client tests on the release checklist.
