@@ -13,10 +13,11 @@ export function createApp(pool: Pool, clock = Date.now) {
   const app = express()
   const run = commerce(pool, clock)
   app.disable('x-powered-by')
+  if (process.env.RENDER === 'true') app.set('trust proxy', 1)
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
     const origin = req.get('origin')
-    const allowed = process.env.APP_ORIGIN ?? `http://${req.get('host')}`
+    const allowed = process.env.APP_ORIGIN ?? process.env.RENDER_EXTERNAL_URL ?? `http://${req.get('host')}`
     if (origin && origin !== allowed) return res.sendStatus(403)
     return next()
   })

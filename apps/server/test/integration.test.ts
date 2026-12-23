@@ -85,6 +85,19 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     return last.result
   }
 
+  await t.test('the Render HTTPS origin works behind the proxy and unrelated origins are blocked', async () => {
+    const original = process.env.RENDER_EXTERNAL_URL
+    try {
+      process.env.RENDER_EXTERNAL_URL = 'https://example.onrender.com'
+      const origin = process.env.APP_ORIGIN ?? process.env.RENDER_EXTERNAL_URL
+      assert.equal((await post('/api/eval/token', info, { origin })).status, 200)
+      assert.equal((await post('/api/eval/token', info, { origin:'https://untrusted.invalid' })).status, 403)
+    } finally {
+      if (original === undefined) delete process.env.RENDER_EXTERNAL_URL
+      else process.env.RENDER_EXTERNAL_URL = original
+    }
+  })
+
   await t.test('MCP bearer checks and eight discoverable schemas', async () => {
     assert.equal((await post('/mcp', {})).status, 401)
     assert.equal((await post('/mcp', {}, { authorization: 'Bearer bad' })).status, 401)

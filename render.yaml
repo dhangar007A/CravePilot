@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: cravepilot-genie
+    runtime: node
+    region: singapore
+    plan: free
+    repo: https://github.com/dhangar007A/CravePilot
+    branch: main
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    buildCommand: bash scripts/render-build.sh
+    startCommand: node dist/scripts/database.js migrate && node dist/scripts/database.js seed && node dist/apps/server/src/main.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22.12.0"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: "0.0.0.0"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cravepilot-db
+          property: connectionString
+
+databases:
+  - name: cravepilot-db
+    databaseName: cravepilot
+    plan: free
+    region: singapore
+    postgresMajorVersion: "17"
+    ipAllowList: []

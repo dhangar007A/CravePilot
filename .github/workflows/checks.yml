@@ -28,14 +28,10 @@ jobs:
         with:
           node-version: 22.12.0
           cache: npm
-      - run: npm ci --ignore-scripts
+      - name: Verify Render build from a clean checkout
+        run: bash scripts/render-build.sh
       - run: npm run typecheck
       - run: npm test
-      - name: Verify challenge archive
-        run: |
-          curl --fail --location --retry 3 --remote-name https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip
-          python3 scripts/prepare_data.py
-          python3 scripts/prepare_data.py --check
       - run: npm run test:integration
         env:
           TEST_DATABASE_URL: postgresql://postgres:ci-test-only@127.0.0.1:5432/cravepilot_test
@@ -49,5 +45,6 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health
+          node scripts/smoke.mjs
           npm run eval
           npm run test:e2e

@@ -2,7 +2,15 @@
 
 Twiggy is a six-city food delivery prototype for India AI Open. Genie and third-party assistants share eight authenticated MCP tools to find meals, review a cart and place a simulated order.
 
-**Current status** — React, Genie, PostgreSQL commerce, order simulation and MCP run locally. Public deployment and verification of the optional model provider remain open.
+**Current status** — React, Genie, PostgreSQL commerce, order simulation and MCP run locally. The Render Blueprint is ready for a free workspace. Public deployment and live model verification are pending.
+
+## Deploy on Render
+
+[Deploy the Blueprint](https://render.com/deploy?repo=https://github.com/dhangar007A/CravePilot) from `main`. Review both plans before applying. Use only a **Free** web service and **Free** PostgreSQL in Singapore. Stop if Render offers a paid plan or requires an upgrade. [render.yaml](render.yaml) keeps PostgreSQL private, links its connection string, and disables automatic redeploys. The build verifies the challenge archive. Startup runs migrations, idempotent seed and the simulator. No model key is required.
+
+Open the assigned HTTPS URL and run `node scripts/smoke.mjs https://YOUR-SERVICE.onrender.com` from a built checkout. This uses two fresh test users and places and cancels one simulated order. It checks the app, origin, bearer auth, eight tool schemas, isolation, guardrails and replay. The MCP URL is the same origin plus `/mcp`. Keep the assigned origin or configure `APP_ORIGIN` for your custom domain.
+
+[Render free limits](https://render.com/docs/free) include idle spin-down after 15 minutes and database expiry after 30 days. Open the demo before judging and check `/health`. Use synthetic addresses and test credentials only. This service exposes a public evaluation route and stores chat history.
 
 **Repository** — [dhangar007A/CravePilot](https://github.com/dhangar007A/CravePilot)
 
