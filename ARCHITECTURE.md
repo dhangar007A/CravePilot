@@ -1,6 +1,6 @@
 # Twiggy architecture
 
-**Implementation status · 23 December 2026.** The [checkout decision function](packages/commerce/src/checkout.ts) and its [unit tests](packages/commerce/test/checkout.test.ts) run locally. The diagram describes the target system. Persistence, network services, Genie and the UI are still planned. See [delivery milestones](docs/BUILD_PLAN.md).
+**Implementation status · 23 December 2026.** The [API](apps/server/src/app.ts), [MCP adapter](apps/server/src/mcp/adapter.ts), [transactional commerce service](packages/commerce/src/service.ts) and PostgreSQL simulator run locally. The diagram includes planned components for Genie, browser UI, the model provider and pushed events. See [delivery milestones](docs/BUILD_PLAN.md).
 
 ## Design decisions
 
@@ -49,7 +49,9 @@ Serve the built Vite app and Node API from one origin. Run a long-lived Node pro
 
 For example, in the supplied Bengaluru dataset, one D2114 at ₹272 meets the spicy vegetarian request under ₹300 within 30 minutes. Two cost ₹544. On “make it two”, reject the change before mutation and ask about the cap. If accepted, an explicit one-order budget change must also cover the ₹500 default. Preview afresh. A generic yes to the budget question is never a checkout event.
 
-## Proposed relational model
+## Relational model
+
+The [initial migration](packages/commerce/migrations/001_commerce.sql) implements the commerce tables. Conversations, Genie card bindings and persisted turn deduplication are planned for the agent milestone. Cart edits and constraint changes share one revision. The current HTTP and MCP adapters handle external approvals only.
 
 | Records | Invariants |
 | --- | --- |
@@ -79,9 +81,9 @@ stateDiagram-v2
     Placed --> [*]
 ```
 
-The [policy](packages/commerce/src/checkout.ts) takes an authenticated approval, the challenge resolved from its secret, and a freshly evaluated cart. It returns a decision to reject, rotate the challenge or commit. It cannot perform a write. The future database adapter must enforce the following transaction.
+The [policy](packages/commerce/src/checkout.ts) takes an authenticated approval, the challenge resolved from its secret, and a freshly evaluated cart. It returns a decision to reject, rotate the challenge or commit. The [database adapter](packages/commerce/src/orders.ts) performs the writes.
 
-1. Resolve the challenge digest within the owner scope. Lock the profile, cart, preview and challenge in a fixed order, then read-lock the restaurant and dishes in ID order. All writers follow the same order. Recheck the active challenge under lock, using the current clock after any wait.
+1. Lock the owner's profile and cart, then resolve and lock the matching preview and challenge by owner and secret digest. Read-lock the restaurant and dishes in ID order. Check expiry using the current clock after any wait.
 2. Re-evaluate eligibility, budget and availability on locked rows. Build a canonical quote with lines sorted by dish ID. Require an exact match, including profile, cart and request revisions. Any address edit increments the profile revision. An edit followed by an undo still invalidates the prior approval.
 3. For an allowed decision, conditionally consume the active, unexpired challenge. Require exactly one updated row. Rotation creates the second challenge with a different secret and card, retaining the original five-minute deadline. Commit creates one order, immutable lines, its initial event and a new empty cart revision. A unique order constraint on the preview reference covers both stages.
 4. Commit before acknowledging the result. Roll back all effects on failure. Never keep a transaction open while waiting for the user. See the [wire protocol](docs/CONTRACT.md#confirmation-protocol).
@@ -100,13 +102,13 @@ Genie can observe a later human turn. An external bearer client controls its own
 
 ## Evidence for review
 
-Run `npm ci` and `npm test` for the decision tests. The policy assumes trusted inputs. These tests cannot establish authentication, challenge issuance, dietary eligibility, transactional isolation or human approval. Verify each boundary through the real service before claiming it works.
+Run `npm ci` and `npm test` for the decision tests. Run `npm run test:integration` for the real database and HTTP boundary. The [integration cases](apps/server/test/integration.test.ts) cover auth, isolation, SDK discovery, ingredient restrictions, stale quotes, response recovery, rollback, expiry while waiting on a database lock, simultaneous confirmation and event history. They do not test a live model or human consent.
 
 For each live run record build revision, seed digest, model version and a redacted correlation ID per scenario. Correlate chat turn, MCP invocation, policy outcome and committed event. Measure model time separately from tool time and database time. Report violations even when the final response sounds correct. Use the [evaluation protocol](evals/AGENTS.md) and keep live measurements separate from unit tests.
 
 ## Simulation and delivery
 
-Store absolute transition deadlines at placement using a clock supplied to the service. A periodic worker advances due rows under a transaction and emits committed events. Catch up on startup and on status reads. Tests advance a fake clock. Cancellation is terminal. Reconnect with a last event ID and reconcile with `track_order`. Keep SSE subscriptions scoped per user and release them on disconnect.
+The simulator records the next transition at placement and adds 15 seconds per step. A worker polls every second using row locks with `SKIP LOCKED`. Startup and status reads catch up overdue steps. Event inserts and state changes commit together. Cancellation is terminal. The planned SSE endpoint will replay committed events by last event ID and require the same owner checks as `track_order`.
 
 ## Decisions to revisit before deployment
 

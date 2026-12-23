@@ -1,6 +1,7 @@
 # Local hackathon inputs and generated evaluation traces
 *.zip
 /data/twiggy_genie_v1/
+/.local/
 /evals/runs/
 /playwright-report/
 /test-results/

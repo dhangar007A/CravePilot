@@ -1,0 +1,60 @@
+import express, { type ErrorRequestHandler } from 'express'
+import { rateLimit } from 'express-rate-limit'
+import { z } from 'zod'
+import type { Pool } from 'pg'
+import { authenticate, identity } from './auth.js'
+import { handleMcp } from './mcp/adapter.js'
+import { commerce } from '../../../packages/commerce/src/service.js'
+import { CommerceError } from '../../../packages/commerce/src/policy.js'
+import { inputs, type Tool } from '../../../packages/contracts/src/index.js'
+
+export function createApp(pool: Pool, clock = Date.now) {
+  const app = express()
+  const run = commerce(pool, clock)
+  app.disable('x-powered-by')
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    const origin = req.get('origin')
+    const allowed = process.env.APP_ORIGIN ?? `http://${req.get('host')}`
+    if (origin && origin !== allowed) return res.sendStatus(403)
+    return next()
+  })
+  app.use(express.json({ limit: '64kb' }))
+  app.use(['/api/signup', '/api/login'], rateLimit({
+    windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false,
+  }))
+  app.use('/api/eval/token', rateLimit({
+    windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false,
+  }))
+  app.get('/health', async (_req, res) => {
+    const check = await pool.query('SELECT (SELECT count(*) FROM restaurants)=120 AND (SELECT count(*) FROM dishes)=3000 AS ready')
+    const ready = check.rows[0].ready
+    res.status(ready ? 200 : 503).json({ ready })
+  })
+  identity(app, pool)
+  app.all('/mcp', async (req, res) => {
+    const { owner } = await authenticate(pool, req, true)
+    await handleMcp(req, res, owner, run)
+  })
+  for (const name of Object.keys(inputs) as Tool[]) {
+    app.post('/api/commerce/' + name, async (req, res) => {
+      const { owner } = await authenticate(pool, req)
+      res.json(await run(owner, name, req.body))
+    })
+  }
+  const handleError: ErrorRequestHandler = (err, _req, res, next) => {
+    if (res.headersSent) return next(err)
+    if (err instanceof CommerceError) {
+      const status = err.code === 'UNAUTHORIZED' ? 401 : err.code === 'NOT_FOUND' ? 404 : 409
+      if (status === 401) res.set('WWW-Authenticate', 'Bearer')
+      return res.status(status).json({ code: err.code, message: err.message })
+    }
+    if (err instanceof z.ZodError || err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large') {
+      return res.status(err?.status === 413 ? 413 : 400).json({ code: 'INVALID_INPUT', message: 'Check request fields and values.' })
+    }
+    console.error('Request failed', err?.code ?? err?.name)
+    res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Unable to process request.' })
+  }
+  app.use(handleError)
+  return app
+}

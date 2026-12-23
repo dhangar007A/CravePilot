@@ -2,15 +2,34 @@
   "name": "cravepilot",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
-  "engines": { "node": ">=22.12.0" },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test dist/packages/commerce/test/checkout.test.js"
+    "test": "npm run build && node --test \"dist/packages/**/*.test.js\"",
+    "db:migrate": "npm run build && node --env-file-if-exists=.env dist/scripts/database.js migrate",
+    "db:seed": "npm run build && node --env-file-if-exists=.env dist/scripts/database.js seed",
+    "dev": "npm run build && npm start",
+    "start": "node --env-file-if-exists=.env dist/apps/server/src/main.js",
+    "test:integration": "npm run build && node --env-file-if-exists=.env --test dist/apps/server/test/integration.test.js"
   },
   "devDependencies": {
+    "@types/express": "5.0.6",
     "@types/node": "22.19.1",
+    "@types/pg": "8.23.1",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.6",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
   }
 }

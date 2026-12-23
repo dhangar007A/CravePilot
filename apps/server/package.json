@@ -1,0 +1,5 @@
+{
+  "name": "@cravepilot/server",
+  "private": true,
+  "type": "module"
+}

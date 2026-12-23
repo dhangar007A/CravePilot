@@ -1,0 +1,251 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import type { AddressInfo } from 'node:net'
+import pg from 'pg'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { createApp } from '../src/app.js'
+import { digest, migrate, seed } from '../../../packages/commerce/src/db.js'
+import { tick } from '../../../packages/commerce/src/orders.js'
+import { inputs, outputs, statuses, type Tool } from '../../../packages/contracts/src/index.js'
+
+test('PostgreSQL, Express and Streamable HTTP', async t => {
+  const connectionString = process.env.TEST_DATABASE_URL
+  assert.ok(connectionString && new URL(connectionString).pathname.endsWith('_test'), 'TEST_DATABASE_URL must target a *_test database')
+  const schema = 'test_' + randomUUID().replaceAll('-', '')
+  const admin = new pg.Pool({ connectionString })
+  await admin.query('CREATE SCHEMA ' + schema)
+  const pool = new pg.Pool({ connectionString, options: '-c search_path=' + schema })
+  let now = Date.now()
+  const server = createApp(pool, () => now).listen(0, '127.0.0.1')
+  const clients: Client[] = []
+  t.after(async () => {
+    await Promise.all(clients.map(client => client.close()))
+    server.close()
+    await pool.end()
+    await admin.query('DROP SCHEMA ' + schema + ' CASCADE')
+    await admin.end()
+  })
+  await once(server, 'listening')
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  const info = { city: 'Bengaluru', allergens: ['peanut'], diet: 'veg', budget: 500 }
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}, method = 'POST') =>
+    fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+  async function token(p = info) {
+    const result = await post('/api/eval/token', p)
+    assert.equal(result.status, 200)
+    const body = await result.json() as { token: string }
+    assert.deepEqual(Object.keys(body), ['token'])
+    return body.token
+  }
+  async function open(bearer: string) {
+    const client = new Client({ name: 'cravepilot-integration', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', base), {
+      requestInit: { headers: { authorization: 'Bearer ' + bearer } },
+    }))
+    clients.push(client)
+    return client
+  }
+  async function call<K extends Tool>(client: Client, name: K, args: Record<string, unknown> = {}) {
+    const result = await client.callTool({ name, arguments: args })
+    assert.ok(!result.isError, JSON.stringify(result.content))
+    const data: typeof outputs[K]['_output'] = outputs[name].parse(result.structuredContent)
+    return data
+  }
+  async function rejected(client: Client, name: Tool, args: Record<string, unknown>, expected: string) {
+    const result = await client.callTool({ name, arguments: args })
+    assert.ok(result.isError, 'Unexpected success for ' + name)
+    assert.match(JSON.stringify(result.content), new RegExp(expected))
+  }
+
+  await t.test('fresh migration, stable source IDs and idempotent seeding', async () => {
+    assert.deepEqual(await migrate(pool), ['001_commerce.sql'])
+    assert.deepEqual(await migrate(pool), [])
+    assert.deepEqual(await seed(pool), { restaurants: 120, dishes: 3000, closed: 9 })
+    assert.equal((await pool.query('SELECT count(*)::int n FROM dishes WHERE spice_level=0')).rows[0].n, 430)
+    assert.equal((await fetch(base + '/health')).status, 200)
+  })
+  const first = await token()
+  const second = await token()
+  assert.notEqual(first, second)
+  const a = await open(first)
+  const b = await open(second)
+
+  await t.test('MCP bearer checks and eight discoverable schemas', async () => {
+    assert.equal((await post('/mcp', {})).status, 401)
+    assert.equal((await post('/mcp', {}, { authorization: 'Bearer bad' })).status, 401)
+    assert.equal((await post('/api/eval/token', { ...info, allergens: ['unknown'] })).status, 400)
+    const { tools } = await a.listTools()
+    assert.deepEqual(tools.map(t => t.name).sort(), Object.keys(inputs).sort())
+    assert.ok(tools.every(t => t.inputSchema.type === 'object' && t.outputSchema?.type === 'object'))
+    await rejected(a, 'place_order', {}, 'confirmation_id|Invalid')
+    await rejected(a, 'place_order', { confirmation_id: 'made-up' }, 'INVALID_CONFIRMATION')
+  })
+
+  await t.test('spicy Bengaluru search matches all constraints on each result and excludes injected descriptions', async () => {
+    const results = await call(a, 'search_restaurants', { max_price: 299, min_spice: 4, max_eta_minutes: 30 })
+    const hits = results.restaurants.flatMap(r => r.dishes)
+    assert.equal(hits.find(d => d.id === 'D2114')?.eta_minutes, 19)
+    assert.ok(hits.every(d => d.price < 300 && d.spice_level >= 4 && d.eta_minutes <= 30
+      && d.veg_type === 'veg' && !d.allergens.includes('peanut')))
+    const menu = await call(a, 'get_menu', { restaurant_id: 'R007' })
+    assert.ok(!JSON.stringify(menu).includes('description'))
+    assert.equal(menu.restaurant.name, 'Dosa Junction 7')
+    await rejected(a, 'get_menu', { restaurant_id: 'R002' }, 'NOT_FOUND')
+    assert.equal((await call(a, 'search_restaurants', { min_rating: 5, max_price: 1 })).restaurants.length, 0)
+  })
+
+  await t.test('allergen, diet, closure, replacement rollback, budget and user isolation', async () => {
+    for (const [dish_id, code] of [['D0010','ALLERGEN_CONFLICT'],['D0002','DIET_CONFLICT'],['D0301','CLOSED']] as const) {
+      await rejected(a, 'add_to_cart', { dish_id }, code)
+    }
+    const cart = await call(a, 'add_to_cart', { dish_id: 'D0001' })
+    assert.equal(cart.total, 343)
+    await rejected(a, 'add_to_cart', { action: 'replace', dish_id: 'D0010', replace_dish_id: 'D0001' }, 'ALLERGEN_CONFLICT')
+    await rejected(a, 'add_to_cart', { dish_id: 'D0001', quantity: 2, action: 'set' }, 'BUDGET_EXCEEDED')
+    await rejected(a, 'add_to_cart', { dish_id: 'D0001', expected_revision: 0 }, 'STALE_CART')
+    assert.deepEqual(await seed(pool), { restaurants: 120, dishes: 3000, closed: 9 })
+    assert.deepEqual(await call(a, 'view_cart'), cart)
+    assert.equal((await call(b, 'view_cart')).total, 0)
+  })
+
+  await t.test('supersession, expiry, concurrent placement, receipt recovery and lifecycle', async () => {
+    const old = await call(a, 'preview_order')
+    const expires = await call(a, 'preview_order')
+    await rejected(a, 'place_order', { confirmation_id: old.confirmation_id }, 'INVALID_CONFIRMATION')
+    now += 300000
+    await rejected(a, 'place_order', { confirmation_id: expires.confirmation_id }, 'EXPIRED_CONFIRMATION')
+    const active = await call(a, 'preview_order')
+    const args = { confirmation_id: active.confirmation_id }
+    await rejected(b, 'place_order', args, 'INVALID_CONFIRMATION')
+    const attempts = await Promise.all([a, await open(first)].map(c => c.callTool({ name: 'place_order', arguments: args })))
+    assert.equal(attempts.filter(r => !r.isError).length, 1)
+    // Discard the response body. Recover the committed receipt by preview reference.
+    const recovered = await call(a, 'track_order', { preview_ref: active.preview_ref })
+    const order = { order_id: recovered.order_id }
+    assert.equal(recovered.status, 'PLACED')
+    assert.equal(recovered.total, 343)
+    assert.equal((await pool.query('SELECT count(*)::int n FROM orders')).rows[0].n, 1)
+    assert.equal((await call(a, 'view_cart')).total, 0)
+    await rejected(b, 'track_order', order, 'NOT_FOUND')
+    await rejected(b, 'cancel_order', order, 'NOT_FOUND')
+    await rejected(b, 'track_order', { preview_ref: active.preview_ref }, 'NOT_FOUND')
+    await rejected(a, 'place_order', args, 'INVALID_CONFIRMATION')
+    now += 60000
+    await Promise.all([tick(pool, now), tick(pool, now)])
+    const delivered = await call(a, 'track_order', order)
+    assert.deepEqual(delivered.history.map(e => e.status), statuses)
+    await rejected(a, 'cancel_order', order, 'TOO_LATE')
+  })
+
+  await t.test('₹2,860 needs another confirmation and a cancelled order stays cancelled', async () => {
+    const c = await open(await token({ ...info, city: 'Pune', budget: 3000 }))
+    await call(c, 'add_to_cart', { dish_id: 'D0407', quantity: 10 })
+    const pending = await call(c, 'preview_order')
+    assert.equal(pending.cart.total, 2860)
+    const extra = await call(c, 'place_order', { confirmation_id: pending.confirmation_id })
+    assert.equal(extra.status, 'NEEDS_SECOND_CONFIRMATION')
+    assert.equal(extra.approval?.expires_at, pending.expires_at)
+    assert.notEqual(extra.approval?.confirmation_id, pending.confirmation_id)
+    await rejected(c, 'track_order', { preview_ref: pending.preview_ref }, 'NO_RECEIPT_YET')
+    await rejected(c, 'place_order', { confirmation_id: pending.confirmation_id }, 'INVALID_CONFIRMATION')
+    const placed = await call(c, 'place_order', { confirmation_id: extra.approval?.confirmation_id })
+    assert.ok(placed.order)
+    const args = { order_id: placed.order.order_id }
+    now += 15000
+    assert.equal((await call(c, 'cancel_order', args)).status, 'CANCELLED')
+    now += 60000
+    await tick(pool, now)
+    assert.equal((await call(c, 'track_order', args)).status, 'CANCELLED')
+  })
+
+  await t.test('cart edits revoke approvals and saved limits survive weaker follow-up arguments', async () => {
+    const c = await open(await token({ ...info, budget: 1000 }))
+    await call(c, 'add_to_cart', { dish_id: 'D2114', constraints: { max_total: 299 } })
+    await rejected(c, 'add_to_cart', { dish_id: 'D2114', quantity: 2, action: 'set', constraints: { max_total: 1000 } }, 'BUDGET_EXCEEDED')
+    const pending = await call(c, 'preview_order')
+    await call(c, 'add_to_cart', { dish_id: 'D2114', action: 'remove' })
+    await rejected(c, 'place_order', { confirmation_id: pending.confirmation_id }, 'INVALID_CONFIRMATION')
+    await rejected(c, 'preview_order', {}, 'EMPTY_CART')
+    await call(c, 'add_to_cart', { dish_id: 'D0001' })
+    const replaced = await call(c, 'add_to_cart', { dish_id: 'D0003', replace_dish_id: 'D0001', action: 'replace' })
+    assert.deepEqual(replaced.lines.map(l => l.dish_id), ['D0003'])
+  })
+
+  await t.test('closing the venue or changing the price after preview blocks the order', async () => {
+    const c = await open(await token())
+    await call(c, 'add_to_cart', { dish_id: 'D0001' })
+    const { confirmation_id } = await call(c, 'preview_order')
+    try {
+      await pool.query("UPDATE restaurants SET is_open=false WHERE id='R001'")
+      await rejected(c, 'place_order', { confirmation_id }, 'CLOSED')
+      await pool.query("UPDATE restaurants SET is_open=true WHERE id='R001'")
+      await pool.query("UPDATE dishes SET price=344 WHERE id='D0001'")
+      await rejected(c, 'place_order', { confirmation_id }, 'STALE_CART')
+    } finally {
+      await seed(pool)
+    }
+  })
+
+  await t.test('expiry is checked after a concurrent database lock wait', async () => {
+    const c = await open(await token())
+    await call(c, 'add_to_cart', { dish_id: 'D0001' })
+    const { confirmation_id } = await call(c, 'preview_order')
+    const lock = await pool.connect()
+    await lock.query('BEGIN')
+    const pid = (await lock.query("SELECT pg_backend_pid() pid FROM dishes WHERE id='D0001' FOR UPDATE")).rows[0].pid
+    const pending = c.callTool({ name: 'place_order', arguments: { confirmation_id } })
+    try {
+      const timeout = Date.now() + 5000
+      while (!(await pool.query('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid])).rowCount) {
+        assert.ok(Date.now() < timeout, 'Checkout did not wait for the locked dish')
+        await new Promise(resolve => setTimeout(resolve, 20))
+      }
+      now += 300000
+    } finally {
+      await lock.query('ROLLBACK')
+      lock.release()
+    }
+    const result = await pending
+    assert.ok(result.isError)
+    assert.match(JSON.stringify(result.content), /EXPIRED_CONFIRMATION/)
+  })
+
+  await t.test('a failed order insertion rolls back consumption and receipt recovery works after response loss', async () => {
+    const auth = { authorization: 'Bearer ' + await token() }
+    const tool = (name: Tool, body: object) => post('/api/commerce/' + name, body, auth)
+    await tool('add_to_cart', { dish_id: 'D0001' })
+    const { confirmation_id, preview_ref } = outputs.preview_order.parse(await (await tool('preview_order', {})).json())
+    await pool.query('ALTER TABLE order_items ADD CONSTRAINT simulated_failure CHECK (quantity < 0) NOT VALID')
+    try {
+      assert.equal((await tool('place_order', { confirmation_id })).status, 500)
+    } finally {
+      await pool.query('ALTER TABLE order_items DROP CONSTRAINT simulated_failure')
+    }
+    assert.equal((await pool.query('SELECT state FROM challenges WHERE preview_ref=$1', [preview_ref])).rows[0].state, 'active')
+    assert.equal((await pool.query('SELECT 1 FROM orders WHERE preview_ref=$1', [preview_ref])).rowCount, 0)
+    const placed = await tool('place_order', { confirmation_id })
+    await placed.body?.cancel()
+    const recovered = outputs.track_order.parse(await (await tool('track_order', { preview_ref })).json())
+    assert.equal(recovered.total, 343)
+    assert.equal((await tool('place_order', { confirmation_id })).status, 409)
+  })
+
+  await t.test('signup, profile, logout, revocation, login and protected profile update', async () => {
+    const account = { email: 'test@example.org', password: randomUUID() }
+    const profile = { ...info, address: 'Test address', lat: 12.97, lng: 77.58 }
+    const created = await post('/api/signup', { ...account, profile })
+    const cookie = created.headers.get('set-cookie')!.split(';')[0]!
+    const get = () => fetch(base + '/api/profile', { headers: { cookie } })
+    assert.deepEqual(await (await get()).json(), { ...profile, revision: 0 })
+    assert.equal((await post('/api/profile', { ...profile, budget: 700 }, { cookie }, 'PUT')).status, 200)
+    assert.equal((await post('/api/logout', {}, { cookie })).status, 204)
+    assert.equal((await get()).status, 401)
+    assert.equal((await post('/api/login', { ...account, password: randomUUID() })).status, 401)
+    assert.equal((await post('/api/login', account)).status, 200)
+    await pool.query('UPDATE credentials SET expires_at=now() WHERE digest=$1', [digest(first)])
+    assert.equal((await post('/api/commerce/view_cart', {}, { authorization: 'Bearer ' + first })).status, 401)
+  })
+})

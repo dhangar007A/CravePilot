@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,
@@ -13,5 +14,5 @@
     "outDir": "dist",
     "types": ["node"]
   },
-  "include": ["packages/commerce/**/*.ts"]
+  "include": ["packages/**/*.ts", "apps/server/**/*.ts", "scripts/**/*.ts"]
 }
