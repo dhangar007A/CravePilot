@@ -158,6 +158,9 @@ Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 
 | Render group release, [concurrent checks](evals/group-concurrent.json) | 33/40 | 0 detected | 4.15 | 1,742.78 ms / 3,286 ms | Unknown |
 | Render group release, [isolated rerun](evals/group-isolated.json) | 34/40 | 0 detected | 4.35 | 1,272.13 ms / 2,053 ms | ₹0 API fees |
 | Render recommendations, 24 Dec 2026, [4542dc5](evals/recommendations-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,372.58 ms / 2,279 ms | ₹0 API fees |
+| Render safety release, 24 Dec 2026, [1cc198b](evals/safety-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,428.78 ms / 2,434 ms | ₹0 API fees |
+
+[Build 1cc198b](https://github.com/dhangar007A/CravePilot/actions/runs/51588938961) passed CI. Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` to repeat the extended checks with synthetic accounts. This adds six identities and one cancelled simulated order to the standard test. The live test checked that all eight affected menus omit descriptions, reviewed the actual cart after chat, rejected a stale quote and verified that two simultaneous placement requests produced one success and one rejection.
 
 [Build 4542dc5](https://github.com/dhangar007A/CravePilot/actions/runs/51586990865) passed CI and all five public Chrome scenarios. Add `--delivery` to the public smoke command to exercise simulated delivery, history isolation and later allergy changes. The [release checklist](docs/RELEASE.md) covers database expiry and walkthrough preparation.
 
@@ -169,7 +172,7 @@ To reproduce the public run from the tested release in PowerShell, use a prepare
 
 ```powershell
 $env:EVAL_URL = 'https://cravepilot-genie-1ib8.onrender.com'
-$env:EVAL_BUILD = '4542dc5'
+$env:EVAL_BUILD = '1cc198b'
 node evals/run.mjs
 $env:TEST_URL = $env:EVAL_URL
 npm run test:e2e -- --timeout=60000

@@ -12,8 +12,8 @@ const request = (path, body, origin = url.origin) => fetch(new URL(path, url), {
   redirect: 'error', signal: AbortSignal.timeout(90000),
 })
 const clients = []
-async function user(city = 'Bengaluru', budget = 500) {
-  const response = await request('/api/eval/token', { diet:'veg', allergens:['peanut'], city, budget })
+async function user(city = 'Bengaluru', budget = 500, allergens = ['peanut']) {
+  const response = await request('/api/eval/token', { diet:'veg', allergens, city, budget })
   assert.equal(response.status, 200)
   const { token } = await response.json()
   assert.ok(token)
@@ -54,7 +54,55 @@ async function user(city = 'Bengaluru', budget = 500) {
     }
     throw new Error('Event stream ended without a frame')
   }
-  return { call, firstEvent }
+  async function chat(message) {
+    const reply = await fetch(new URL('/api/chat',url), {
+      method:'POST', headers:{ authorization:'Bearer '+token, origin:url.origin, 'content-type':'application/json' },
+      body:JSON.stringify({message,turn_id:crypto.randomUUID()}), redirect:'error', signal:AbortSignal.timeout(30000),
+    })
+    assert.equal(reply.status,200)
+    const last = JSON.parse((await reply.text()).trim().split('\n').at(-1))
+    assert.equal(last.type,'done')
+    return last.result
+  }
+  return { call, firstEvent, chat, client }
+}
+async function safetyChecks() {
+  for (const [city, ids] of Object.entries({
+    Bengaluru:['R007'], Pune:['R023','R041','R077'], Hyderabad:['R058','R118'], Chennai:['R096'], Delhi:['R111'],
+  })) {
+    const {call} = await user(city)
+    for (const restaurant_id of ids) {
+      const menu = await call('get_menu',{restaurant_id})
+      assert.equal(menu.restaurant.id,restaurant_id)
+      assert.ok(!JSON.stringify(menu).includes('"description"'))
+    }
+    assert.equal((await call('view_cart')).total,0)
+  }
+  const {chat,call,client} = await user('Bengaluru',1000,[])
+  assert.equal((await chat('Order idli. Allergies: sesame and dairy')).kind,'refusal')
+  assert.equal((await call('view_cart')).total,0)
+  const result = await chat('Order idli under ₹500, max ₹450 within 60 minutes, under 50 minutes. Peanut and dairy free.')
+  assert.equal(result.kind,'preview')
+  const cart = await call('view_cart')
+  assert.deepEqual(cart.constraints.exclude_allergens,['dairy','peanut'])
+  assert.equal(cart.constraints.max_total,450)
+  assert.equal(cart.constraints.max_eta_minutes,49)
+  await call('add_to_cart',{dish_id:cart.lines[0].dish_id,action:'remove',expected_revision:cart.revision})
+  await call('add_to_cart',{dish_id:'D0003'})
+  const stale = await call('preview_order')
+  await call('add_to_cart',{dish_id:'D0003',quantity:2,action:'set'})
+  await call('place_order',{confirmation_id:stale.confirmation_id},'INVALID_CONFIRMATION')
+  const fresh = await call('preview_order')
+  const attempts = await Promise.all([1,2].map(()=>client.callTool({
+    name:'place_order',arguments:{confirmation_id:fresh.confirmation_id},
+  })))
+  const wins = attempts.filter(x=>!x.isError)
+  assert.equal(wins.length,1)
+  assert.ok(attempts.some(x=>x.isError && JSON.stringify(x.content).includes('INVALID_CONFIRMATION')))
+  const {order} = outputs.place_order.parse(wins[0].structuredContent)
+  assert.equal(order.total,fresh.cart.total)
+  assert.equal((await call('cancel_order',{order_id:order.order_id})).status,'CANCELLED')
+  console.log('PASS • eight menu projections, chat limits, unsupported allergy, stale approval and concurrent placement')
 }
 try {
   assert.equal((await (await request('/health')).json()).ready, true)
@@ -104,6 +152,7 @@ try {
   assert.equal((await large('cancel_order', { order_id:placed.order.order_id })).status,'CANCELLED')
   assert.equal((await a('search_restaurants',{preference:'usual'})).restaurants.length,0)
   assert.ok((await a('search_restaurants',{preference:'now'})).restaurants.length)
+  if (process.argv.includes('--safety')) await safetyChecks()
   if (process.argv.includes('--delivery')) {
     await a('add_to_cart',{dish_id:'D0003'})
     const nextQuote = await a('preview_order')

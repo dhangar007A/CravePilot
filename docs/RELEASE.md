@@ -30,6 +30,12 @@ The [rules](https://acciojob.com/aiopen/rules) require a working link through 31
 - [x] [Release 4542dc5](https://github.com/dhangar007A/CravePilot/actions/runs/51586990865) passed clean CI, five public Chrome flows and the public SDK smoke test with `--delivery`. The [40-case report](../evals/recommendations-dec24.json) records 34 successes and zero detected violations. Repeat after behavior changes.
 - [ ] Verify the web demo in a clean browser on desktop and mobile. Check every submitted link without owner credentials. Confirm final submission with the owner and keep a receipt.
 
+## Safety walkthrough
+
+All five Playwright checks passed in Chrome against the public safety release on 24 December, including mobile and group checkout. Set `$env:TEST_URL='https://cravepilot-genie-1ib8.onrender.com'` and run `npm run test:e2e -- --timeout=60000 --workers=2`.
+
+Use [the live run](../evals/safety-dec24.json) with [CI evidence](https://github.com/dhangar007A/CravePilot/actions/runs/51588938961). The 40 samples missed a real bug. A shared suffix in “peanut and dairy free” applied only to dairy, and an unsupported list starting with “allergies: sesame” reached preview. The parser now handles lists and stops on that unsupported declaration. The new tests read the saved cart through MCP, so a reassuring chat reply alone cannot pass. Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` to reproduce the live checks with synthetic users. The eight menu checks verify that descriptions stay out of responses. They do not convert the missing venue in sample 6 into a pass.
+
 ## Group order demo
 
 On 24 December, [release a10df30](https://github.com/dhangar007A/CravePilot/actions/runs/51584812945) passed all four public Chrome flows and the SDK smoke test. To repeat the group check, set `$env:TEST_URL='https://cravepilot-genie-1ib8.onrender.com'` and run `npm run test:e2e -- --grep "mobile friend"`. The test uses two clean browser contexts and places one simulated order.
