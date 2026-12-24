@@ -16,7 +16,7 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 ## 24 December · Make Genie usable
 
 - [x] **5a. Genie.** Local intent matching, real MCP transport, streamed calls, context-aware edits, card-bound approval and extra confirmation passed local integration tests.
-- [ ] **5b. Model.** The adapter passes HTTP fixture tests for a valid search, invalid calls, price overrides and outages. Test the optional [local runtime](../scripts/model-local.ps1) with real weights and document inference quality and usage separately.
+- [x] **5b. Local model.** Qwen3 0.6B Q8 ran on CPU through llama.cpp. [Five supplemental cases](../evals/local-model.mjs) passed over chat and MCP. Inference has no hosted API fee. The external function-calling adapter has fixture tests only.
 - [x] **6. Web.** Chrome tests passed for sign in, registration, mobile edits, refresh, previews, live status and cancellation.
 - [x] **7. Local evaluation.** All 40 cases exercised through chat and MCP. [Baseline](../evals/baseline.json) records 34 successes, 6 unmet cases and no observed violations. Repeat with a live model before submission.
 
@@ -41,10 +41,10 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 
 If time slips, cut bonus work first. Preserve the external MCP smoke test and a reproducible run of at least 25 original intents covering every expectation type. Disclose any omitted cases.
 
-## Planned command surface
+## Verification commands
 
-Implement `npm run dev`, `npm run db:migrate`, `npm run db:seed`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run test:mcp`, `npm run test:e2e` and `npm run eval`. Make prerequisites and missing credentials clear. Live evaluations must be explicit and separate from offline CI.
+After local setup, run `npm run typecheck`, `npm test`, `npm run test:integration`, `npm run test:e2e`, `node scripts/smoke.mjs` and `npm run eval`. Use `node evals/local-model.mjs` only with the local Qwen runtime and the model-enabled server. See [README](../README.md) for prerequisites and measured results.
 
 ## Next implementation assignment
 
-> Follow AGENTS.md. Next verify an authorized model provider, broaden intent handling and repeat the evaluation. Keep public deployment and its external client tests on the release checklist.
+> Follow AGENTS.md. Next confirm Render workspace capacity for a free service and private free database, deploy the Blueprint and run the public smoke test. Keep remaining release checks and unverified submission requirements visible.

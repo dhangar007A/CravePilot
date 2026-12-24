@@ -2,7 +2,7 @@
 
 Twiggy is a six-city food delivery prototype for India AI Open. Genie and third-party assistants share eight authenticated MCP tools to find meals, review a cart and place a simulated order.
 
-**Current status** — React, Genie, PostgreSQL commerce, order simulation and MCP run locally. The Render Blueprint is ready for a free workspace. Public deployment and live model verification are pending.
+**Current status** — React, Genie, PostgreSQL commerce, order simulation and MCP run locally. The optional local Qwen model has passed five end-to-end checks. Public Render deployment is pending workspace connection.
 
 ## Deploy on Render
 
@@ -71,9 +71,11 @@ Open [Genie](http://127.0.0.1:3000/) in Chrome. The first visit creates a guest 
 
 The microphone fills the text box for review. The speaker reads replies aloud. Support varies by browser and speech services may send audio to their provider. Typed Hinglish commands include “do kar do”, “haan” and “nahi”. [Image provenance and prompt](docs/ASSETS.md).
 
-**Optional model** — Genie uses local rules by default. The optional server adapter sends unmatched request text to a Chat Completions endpoint with a single search tool. It accepts one validated search term. A suggested result requires “add this” followed by a separate checkout approval. The adapter has passed fixture tests. Live inference remains unverified.
+**Optional model** — Local rules handle recognized commands. Unmatched text can go to a Chat Completions endpoint. The loopback Qwen adapter constrains outputs to a search vocabulary, checks for a related term or supported Hindi dish name and validates the result before using MCP. Other providers can propose one search function call. An inferred result requires “add this” followed by a separate checkout approval. A model cannot approve an order.
 
 For Windows x64, run `powershell -ExecutionPolicy Bypass -File scripts/model-local.ps1 start`. The script downloads a pinned llama.cpp CPU build and Qwen3 0.6B Q8 weights into ignored `.local` storage, verifies SHA-256 and starts on loopback. Rerun to resume an interrupted transfer. Set `GENIE_CHAT_URL=http://127.0.0.1:18083/v1/chat/completions` and `GENIE_MODEL=genie-qwen` in `.env` with a blank `GENIE_API_KEY`, then restart the app. Use `stop` to stop the model. This loopback endpoint works only on the same machine as the app.
+
+Run `node evals/local-model.mjs` against the model-enabled local app to test real inference. The five supplemental cases passed on 24 December. “I would like a dosai”, “मेरे लिए इडली” and “मुझे मसाला डोसा चाहिए” each reached a suggestion, an explicit add, a preview, approval, simulated placement and cancellation. The two remaining requests, “something nice” and “I want a pizza”, produced a clarification with an empty cart. Hindi support covers selected dish names. Complex constraints work best in English.
 
 For an external provider, configure an HTTPS endpoint, model and key on the server only. Requests may contain personal information and incur charges. The Render configuration leaves the model disabled. The evaluator counts attempted calls, validated proposals, errors and reported tokens. Unavailable token counts are null. External billing is unknown without a verified tariff.
 
@@ -108,9 +110,13 @@ Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 
 
 | Run | Task success | Constraint violations | Mean tool calls | Mean and p95 latency | Cost |
 | --- | --- | --- | --- | --- | --- |
-| Local rules, 23 Dec 2026, [7f427a6](https://github.com/dhangar007A/CravePilot/commit/7f427a6) | 34/40 (85%) | 0 detected | 4.35 | 86.75 ms / 155 ms | ₹0 model cost |
+| Local rules, 23 Dec 2026, [7f427a6](evals/baseline.json) | 34/40 (85%) | 0 detected | 4.35 | 86.75 ms / 155 ms | ₹0 model cost |
+| Local rules, 24 Dec 2026, [6023504](evals/rules-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 341.98 ms / 678 ms | ₹0 model cost |
+| Rules with local Qwen fallback, 24 Dec 2026, [c5d2e8f](evals/qwen-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 150.18 ms / 298 ms | ₹0 API fees |
 
-The [case report](evals/baseline.json) used local HTTP, PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Model cost excludes infrastructure. No external model ran. The 40 cases have 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
+The runs used local HTTP, PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Cost excludes local compute and infrastructure. Each run had 40 cases and 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
+
+**Model coverage** — Only intent 4 needed Qwen in the 40-case run. The adapter abstained and Genie asked a question. This used 332 input and 13 output tokens. The other 39 cases used local rules. The five live language probes above are separate. The rules-only rerun overlapped a model download. Machine load varied between runs, so the latency difference cannot establish a model speedup.
 
 **Six unmet cases** — Pune lacks paneer biryani for intent 5. The venue in intent 6 is absent. Delhi and Pune have no matching chicken biryani for 15 and 29. Mumbai and Hyderabad lack dessert venues for 20 and 34. All six remain in the denominator.
 
