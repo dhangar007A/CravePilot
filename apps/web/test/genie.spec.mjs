@@ -1,6 +1,8 @@
-import { test, expect } from '@playwright/test'
+import { test, expect as defaultExpect } from '@playwright/test'
 
 const base = process.env.TEST_URL ?? 'http://127.0.0.1:3000'
+// Remote tests include HTTPS transit and shared free-tier CPU time.
+const expect = process.env.TEST_URL ? defaultExpect.configure({ timeout: 15000 }) : defaultExpect
 test.use({ channel: process.env.CHROME_CHANNEL ?? 'chrome' })
 const send = async (page,text) => {
   const input = page.getByRole('textbox',{name:'Message Genie'})

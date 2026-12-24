@@ -2,13 +2,29 @@
 
 Twiggy is a six-city food delivery prototype for India AI Open. Genie and third-party assistants share eight authenticated MCP tools to find meals, review a cart and place a simulated order.
 
-**Current status** — React, Genie, PostgreSQL commerce, order simulation and MCP run locally. The optional local Qwen model has passed five end-to-end checks. Public Render deployment is pending workspace connection.
+**[Open Genie](https://cravepilot-genie-1ib8.onrender.com/)** · [Readiness](https://cravepilot-genie-1ib8.onrender.com/health) · [Public MCP endpoint](https://cravepilot-genie-1ib8.onrender.com/mcp)
+
+The public demo runs the rules-based Genie controller with real MCP calls. Orders are simulated. The optional local Qwen model has passed five supplemental checks. The hosted demo has no model credentials.
+
+### Connect an MCP client
+
+1. Choose Streamable HTTP and enter `https://cravepilot-genie-1ib8.onrender.com/mcp`.
+2. Request a fresh test identity using the PowerShell snippet below.
+3. Set `Authorization: Bearer <token>` in your client. Keep the returned token private. Opening the endpoint in a normal browser without authentication returns HTTP 401.
+
+```powershell
+$base = 'https://cravepilot-genie-1ib8.onrender.com'
+$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body
+```
+
+On 24 December 2026 the official TypeScript SDK client passed the [public smoke test](scripts/smoke.mjs) on release `2b9404a`. It verified all eight tools, user isolation, rejection of blocked orders, single-use confirmations, double approval at ₹2,860, cancellation and event replay.
 
 ## Deploy on Render
 
 [Deploy the Blueprint](https://render.com/deploy?repo=https://github.com/dhangar007A/CravePilot) from `main`. Review both plans before applying. Use only a **Free** web service and **Free** PostgreSQL in Singapore. Stop if Render offers a paid plan or requires an upgrade. [render.yaml](render.yaml) keeps PostgreSQL private, links its connection string, and disables automatic redeploys. The build verifies the challenge archive. Startup runs migrations, idempotent seed and the simulator. No model key is required.
 
-Open the assigned HTTPS URL and run `node scripts/smoke.mjs https://YOUR-SERVICE.onrender.com` from a built checkout. This uses three fresh test users and places and cancels two simulated orders. It checks the app, origin, bearer auth, eight tool schemas, isolation, guardrails, replay, SSE reconnection and a second approval for ₹2,860. The MCP URL is the same origin plus `/mcp`. Keep the assigned origin or configure `APP_ORIGIN` for your custom domain.
+Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com` from a built checkout to repeat the public test. This creates three temporary identities and places and cancels two simulated orders. Keep the assigned origin or configure `APP_ORIGIN` for your custom domain.
 
 [Render free limits](https://render.com/docs/free) include idle spin-down after 15 minutes and database expiry after 30 days. Open the demo before judging and check `/health`. Use synthetic addresses and test credentials only. This service exposes a public evaluation route and stores chat history.
 
@@ -113,8 +129,21 @@ Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 
 | Local rules, 23 Dec 2026, [7f427a6](evals/baseline.json) | 34/40 (85%) | 0 detected | 4.35 | 86.75 ms / 155 ms | ₹0 model cost |
 | Local rules, 24 Dec 2026, [6023504](evals/rules-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 341.98 ms / 678 ms | ₹0 model cost |
 | Rules with local Qwen fallback, 24 Dec 2026, [c5d2e8f](evals/qwen-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 150.18 ms / 298 ms | ₹0 API fees |
+| Public Render, rules only, 24 Dec 2026, [2b9404a](evals/render-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 2,241.18 ms / 5,918 ms | ₹0 API fees |
 
-The runs used local HTTP, PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Cost excludes local compute and infrastructure. Each run had 40 cases and 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
+The first three runs used local HTTP. The public run used HTTPS to Singapore during concurrent Chrome testing. All used PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Cost excludes local compute and infrastructure. Each run had 40 cases and 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
+
+To reproduce the public run from the tested release in PowerShell, use a prepared dataset and run these commands.
+
+```powershell
+$env:EVAL_URL = 'https://cravepilot-genie-1ib8.onrender.com'
+$env:EVAL_BUILD = '2b9404a'
+node evals/run.mjs
+$env:TEST_URL = $env:EVAL_URL
+npm run test:e2e -- --timeout=60000
+```
+
+The first public browser run timed out on two five-second assertions. With a 15-second remote assertion timeout, all three tests passed, including mobile edits, login and live order updates. Local assertions retain the original timeout.
 
 **Model coverage** — Only intent 4 needed Qwen in the 40-case run. The adapter abstained and Genie asked a question. This used 332 input and 13 output tokens. The other 39 cases used local rules. The five live language probes above are separate. The rules-only rerun overlapped a model download. Machine load varied between runs, so the latency difference cannot establish a model speedup.
 

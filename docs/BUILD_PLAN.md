@@ -11,7 +11,7 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 - [x] **2. User and cart.** Signup, login, logout, profile updates, eval tokens and authenticated commerce routes tested with separate users. The spicy Bengaluru search returned D2114 at ₹272 and 19 minutes.
 - [x] **3. Checkout.** `npm run test:integration` passed 11 scenarios with network and database calls. Checks include a two-client race, lock-wait expiry, rollback, receipt recovery, second approval, delivery and terminal cancellation.
 - [x] **4a. Local MCP.** The official SDK client exercised all eight tools over HTTP. Inspector CLI 1.0.9 independently listed all eight and returned 18 compatible R001 dishes for the README test profile.
-- [ ] **4b. Public access.** Owner approved free Render resources only. [Blueprint](../render.yaml), clean Linux build and [two-user smoke test](../scripts/smoke.mjs) verified locally or in CI. Connect Render, confirm free capacity, deploy and verify HTTPS, headers, persistence and streaming. Repeat external client checks on the public URL.
+- [x] **4b. Public access.** Deployed [Genie](https://cravepilot-genie-1ib8.onrender.com) on Render Singapore, commit `2b9404a`. Web and private PostgreSQL 17 both use free plans. `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com` passed with three fresh test identities, bearer forwarding, origin rejection, all eight tools, SSE replay, ownership and both approval stages. A full process restart check remains on the release checklist.
 
 ## 24 December · Make Genie usable
 
@@ -47,4 +47,4 @@ After local setup, run `npm run typecheck`, `npm test`, `npm run test:integratio
 
 ## Next implementation assignment
 
-> Follow AGENTS.md. Next confirm Render workspace capacity for a free service and private free database, deploy the Blueprint and run the public smoke test. Keep remaining release checks and unverified submission requirements visible.
+> Follow AGENTS.md. Check the public release before judging, confirm the official unlock and deadline, and rehearse the walkthrough. Keep paid provider calls disabled unless explicitly authorized.
