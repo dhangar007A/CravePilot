@@ -19,10 +19,10 @@ const allergyTerms: [Profile['allergens'][number], string][] = [
   ['shellfish','shellfish|prawns?|shrimp|crabs?'],['egg','eggs?|anda'],['soy','soya?'],['gluten','gluten'],['dairy','dairy|milk|doodh'],
 ]
 const term = `(?:${allergyTerms.map(([, pattern]) => pattern).join('|')}|nuts?)\\b`
-const prefix = /\b(?:no|without|avoid|allergic to|exclude|bina)\s+(?:any\s+)?/g
-const separator = /\s*(?:[,/&+]|\b(?:and|or|aur)\b)\s*/
+const prefix = /\b(?:no|without|avoid|allergic to|allerg(?:y|ies)(?: to)?|exclude|bina)(?:\s*:\s*|\s+)(?:any\s+)?/g
+const separator = /\s*(?:,(?:\s*(?:and|or|aur)\b)?|[/&+]|\b(?:and|or|aur)\b)\s*/
 const list = new RegExp(`${prefix.source}${term}(?:${separator.source}${term})*`, 'g')
-const suffix = new RegExp(`\\b${term}[- ]?(?:free|allergy|nahi[n]?)\\b`, 'g')
+const suffix = new RegExp(`\\b${term}(?:${separator.source}${term})*[- ]?(?:free|allerg(?:y|ies)|nahi[n]?)\\b`, 'g')
 
 // Remove matched exclusions before looking for dish names. "No eggs" is not a request for egg.
 function exclusions(text: string) {
@@ -38,13 +38,13 @@ function exclusions(text: string) {
     return ' '
   }
   let unknown = false
-  const cleaned = text.replace(/\bno spice\b/g, '').replace(list, (match, index) => {
-    const rest = text.slice(index + match.length)
+  const cleaned = text.replace(/\bno spice\b/g, '').replace(list, (match, index, input: string) => {
+    const rest = input.slice(index + match.length)
     const continuation = rest.match(/^\s*(?:and\b|or\b|aur\b|[,/&+])\s*(?:and\s+)?([a-z]+)/)?.[1]
     if (continuation && !/^(?:i|i'm|please|under|below|within|in|for|no|without|avoid|bina|allergic|order|add|make|deliver|veg|vegetarian|jain|mild|spicy)$/.test(continuation)) unknown = true
     return consume(match)
   }).replace(suffix, consume)
-  return { cleaned, excluded: [...banned], unknown: unknown || /\b(?:allergic|allergy|without|avoid|no|bina|exclude)\b|\b\w+[- ]free\b/.test(cleaned) }
+  return { cleaned, excluded: [...banned], unknown: unknown || /\b(?:allergic|allergies|allergy|without|avoid|no|bina|exclude)\b|\b\w+[- ]free\b/.test(cleaned) }
 }
 export function interpret(source: string, user: Profile) {
   const text = source.toLowerCase().replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/biryanis/g,'biryani')
@@ -52,11 +52,16 @@ export function interpret(source: string, user: Profile) {
   const qty = text.match(/\b(?:order|add|bring|get|for|make it|change it to|set to|send|mujhe|mere liye|^)\s*(\d+|one|two|three|four|five|ten|ek|do|teen)\b(?!\s*(?:min|rs|rupee|ke andar|you|i|not))/)
   const quantity = numberOf(qty?.[1])
   const rules: Constraints = {}
-  const cap = text.match(/(under|below|less than|within|up to|upto|budget(?: of)?|max(?:imum)?|at most)\s*(?:₹|rs\.?|inr)?\s*(\d+)\b(?!\s*(?:min|hour))/)
-  const money = cap?.[2] ?? text.match(/(?:₹|rs\.?)\s*(\d+)|(\d+)\s*(?:rupees|rs|ke andar)/)?.slice(1).find(Boolean)
-  if (money) rules.max_total = Number(money) - Number(['under','below','less than'].includes(cap?.[1] ?? ''))
-  const eta = text.match(/(\d+)\s*[- ]?(?:min|minute|mins|minutes)\b/)
-  if (eta) rules.max_eta_minutes = +eta[1]!
+  // Bind units before comparing limits so an ETA cannot become the price cap.
+  const bounds = /(?:(under|below|less than|within|up to|upto|budget(?: of)?|max(?:imum)?|at most)\s*)?(₹|rs\.?|inr)?\s*(\d+)\b(?:\s*[- ]?(minutes?|mins?|hours?|hrs?|rupees|rs|ke andar)\b)?/g
+  for (const [, qualifier, currency, digits, unit] of text.matchAll(bounds)) {
+    if (!qualifier && !currency && !unit) continue
+    const duration = unit && /^(min|h)/.test(unit)
+    const field = duration ? 'max_eta_minutes' : 'max_total'
+    const strict = ['under','below','less than'].includes(qualifier ?? '')
+    const value = Number(digits) * (unit?.startsWith('h') ? 60 : 1) - Number(strict)
+    rules[field] = Math.min(rules[field] ?? Infinity, value)
+  }
   if (/\b(jain)\b/.test(text)) rules.diet = 'jain'
   else if (/\b(veg|vegetarian|shakahari)\b/.test(text.replace(/non[- ]?veg(?:etarian)?/g,''))) rules.diet = 'veg'
   else if (/eggetarian/.test(text)) rules.diet = 'eggetarian'
@@ -81,6 +86,7 @@ export function interpret(source: string, user: Profile) {
   if (name?.includes('egg') && blocked.includes('egg')) refusal = 'Egg is on your exclusion list. I won’t add that dish.'
   if (name?.includes('paneer') && blocked.includes('dairy')) refusal = 'Paneer contains dairy, which your restrictions exclude.'
   if (rules.max_total !== undefined && rules.max_total <= 0) refusal = 'That budget leaves no room for a dish.'
+  if (rules.max_eta_minutes !== undefined && rules.max_eta_minutes <= 0) refusal = 'That delivery window is too short.'
   if (quantity < 1 || quantity > 1000) refusal = 'Please choose a quantity between 1 and 1,000.'
   const clear = !!(query || cuisine || rules.diet || rules.min_spice || rules.max_spice !== undefined || /meal|lunch|dinner|breakfast|surprise me|recommend|kuch/.test(text))
   return { text, rules, quantity, explicitQuantity: !!qty, query, dish, cuisine, clear, refusal, shop }

@@ -49,6 +49,10 @@ Serve the built Vite app and Node API from one origin. Run a long-lived Node pro
 
 For example, in the supplied Bengaluru dataset, one D2114 at ₹272 meets the spicy vegetarian request under ₹300 within 30 minutes. Two cost ₹544. On “make it two”, reject the change before mutation and ask about the cap. If accepted, an explicit one-order budget change must also cover the ₹500 default. Preview afresh. A generic yes to the budget question is never a checkout event.
 
+### Interpreting multiple constraints
+
+The local parser binds each numeric limit to its unit before comparing bounds. It takes the lowest price and shortest ETA separately. Strict upper bounds drop one rupee or one minute because catalogue values are integers. Coordinated allergen lists can have a shared prefix or suffix, as in “no peanuts, dairy, and eggs” and “peanut and dairy free”. A recognized allergy declaration with an unsupported ingredient stops before a cart edit. These patterns cover a limited vocabulary. Stored profile rules apply independently in commerce.
+
 ## Recommendation ranking
 
 The optional `search_restaurants.preference` changes ranking before the top three dishes per venue are selected. The authenticated owner is supplied by commerce. The database query counts each exact dish once per delivered order in the last 30 deliveries. It excludes cancelled and in-progress orders and does not use chat transcripts. `usual` ranks eligible repeats by frequency and then recency. `last` restricts the search to one delivered order. Both use current prices and delivery estimates. A repeated dish is offered as one serving by default, never a duplicate checkout.

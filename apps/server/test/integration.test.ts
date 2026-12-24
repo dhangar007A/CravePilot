@@ -277,6 +277,30 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     }
   })
 
+  await t.test('chat applies every listed exclusion and the tightest price and ETA to the stored cart', async () => {
+    for (const phrase of ['peanut and dairy free', 'no peanuts, dairy, and eggs', 'allergies: peanuts & milk']) {
+      const user = await token({...info, allergens:[]})
+      const result = await chat(user, 'Order idli under ₹500, max ₹450 within 60 minutes, under 50 minutes. ' + phrase)
+      assert.ok(result.card, phrase)
+      const limits = result.card.cart.constraints
+      assert.ok(limits.exclude_allergens?.includes('peanut'), phrase)
+      assert.ok(limits.exclude_allergens?.includes('dairy'), phrase)
+      if (phrase.includes('eggs')) assert.ok(limits.exclude_allergens?.includes('egg'))
+      assert.equal(limits.max_total,450)
+      assert.equal(limits.max_eta_minutes,49)
+      assert.deepEqual((await chat(user,'Review cart')).card?.cart.constraints, limits)
+    }
+  })
+
+  await t.test('an unrecognized allergy in a list stops the request before cart changes', async () => {
+    const user = await token({...info, allergens:[]})
+    for (const phrase of ['allergies: sesame and dairy', 'no peanuts, dairy, and mustard']) {
+      const result = await chat(user, 'Order idli. ' + phrase)
+      assert.equal(result.kind, 'refusal')
+      assert.equal((await chat(user,'Review cart')).card, undefined)
+    }
+  })
+
   await t.test('Genie streams the seeded meal, declines over-budget edits and rejects stale replies', async () => {
     const user = await token()
     const vague = await chat(user,'make it two')
