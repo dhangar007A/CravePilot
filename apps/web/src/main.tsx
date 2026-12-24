@@ -10,6 +10,7 @@ import '@fontsource-variable/fraunces/wght-italic.css'
 import './style.css'
 import type { Card, Message, Reply, Turn } from '../../../packages/contracts/src/chat'
 import type { Cart, Profile } from '../../../packages/contracts/src/index'
+import { mealAt } from '../../../packages/contracts/src/index'
 import { api, stream } from './api'
 import { Account, Dialog, dietNames } from './account'
 import { Bag, Genie } from './art'
@@ -24,7 +25,8 @@ const choices = [
 const shortcuts = [
   [Flame, 'Spicy under ₹300', 'Something spicy under ₹300'],
   [Zap, 'In 30 minutes', 'I want a meal in 30 minutes'],
-  [WandSparkles, 'Surprise me', 'Surprise me'],
+  [WandSparkles, 'Meal idea', 'What should I eat right now?'],
+  [History, 'My usual', 'Suggest my usual'],
 ] as const
 const labels:Record<string,string> = {
   view_cart:'Checking your cart', search_restaurants:'Finding matching dishes', get_menu:'Checking the menu',
@@ -36,6 +38,11 @@ type Send = (text: string, edit?: Turn['edit']) => void
 type HistoryItem = { restaurant:string, order_id:string, status:string, total:number, placed_at:string }
 
 function Welcome({send}: { send: Send }) {
+  const [meal,setMeal] = useState(()=>mealAt(Date.now()))
+  useEffect(()=>{
+    const tick=setInterval(()=>setMeal(mealAt(Date.now())),60000)
+    return ()=>clearInterval(tick)
+  },[])
   return <section className="welcome">
     <Genie/>
     <h1>What are you <em>craving?</em></h1>
@@ -45,7 +52,8 @@ function Welcome({send}: { send: Send }) {
         <div className={'food photo'+i}/><span>{name}<ArrowUpRight size={16}/></span>
       </button>)}
     </div>
-    <div className="shortcuts">{shortcuts.map(([Icon, name, text])=><button key={name} onClick={()=>send(text)}><Icon size={16}/>{name}</button>)}</div>
+    <div className="shortcuts">{shortcuts.map(([Icon, name, text])=><button key={name} onClick={()=>send(text)}><Icon size={16}/>
+      {name==='Meal idea'?meal.charAt(0).toUpperCase()+meal.slice(1)+' pick':name}</button>)}</div>
   </section>
 }
 
@@ -232,6 +240,8 @@ function App() {
               {r.calls.length>0 && <details className="trace"><summary>{r.calls.length} tool call{r.calls.length===1?'':'s'}</summary>
                 {r.calls.map((t,k)=><div key={k}><code>{t.name}</code><span>{t.detail} · {t.ms} ms</span></div>)}</details>}
               <p aria-live={current?'polite':'off'}>{current && busy && live ? live : r.text}</p>
+              {current && !busy && r.suggestedRevision===cart.revision &&
+                <button className="primary" onClick={()=>send('Add this')}><Plus size={16}/>Add this</button>}
               {r.card&&<Approval card={r.card} send={send} active={current && !busy && cart.revision===r.card.cart.revision}/>}
               {order && orderState && <div className="tracking" role="status"><Clock3 size={17}/><b>{statusLabel(orderState)}</b>
                 {current && ['PLACED','ACCEPTED'].includes(orderState)&&<button className="link" onClick={()=>send('Cancel my order')}>Cancel order</button>}</div>}
@@ -259,6 +269,10 @@ function App() {
     }}/>}
     {(dialog==='login' || dialog==='preferences') && <Account email={email} initial={profile} auth={dialog==='login'} close={()=>modal(invite?'join':'')} refresh={()=>location.reload()}/>}
     {dialog==='orders'&&<Dialog title="Order history" close={()=>modal('')}>
+      {history.some(o=>o.status==='DELIVERED')&&<div className="actions">
+        <button disabled={busy} className="primary" onClick={()=>{modal('');send('Suggest my usual')}}>My usual</button>
+        <button disabled={busy} className="secondary" onClick={()=>{modal('');send('Same as last time')}}>Last delivery</button>
+      </div>}
       {!history.length?<p>You haven’t placed an order yet.</p>:history.map(o=><div className="history" key={o.order_id}>
         <div className="row"><b>{o.restaurant}</b>₹{o.total}</div>
         <small>#{o.order_id.slice(0,8)} · {new Date(o.placed_at).toLocaleDateString('en-IN')} · {statusLabel(o.status)}</small>

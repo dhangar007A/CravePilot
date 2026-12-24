@@ -42,7 +42,16 @@ export const dish = z.strictObject({
 })
 export type Dish = z.infer<typeof dish>
 export type Restaurant = z.infer<typeof seedRestaurant>
-const timedDish = dish.extend({ eta_minutes: price })
+const timedDish = dish.extend({ eta_minutes: price, previous_orders: price.optional() })
+export const meal = z.enum(['breakfast','lunch','snack','dinner','late night'])
+export type Meal = z.infer<typeof meal>
+export function mealAt(ms:number): Meal {
+  const hour = new Date(ms + 330*60000).getUTCHours()
+  if (hour < 6 || hour >= 23) return 'late night'
+  if (hour < 11) return 'breakfast'
+  if (hour < 16) return 'lunch'
+  return hour < 19 ? 'snack' : 'dinner'
+}
 const filters = {
   min_spice: spice.optional(), max_spice: spice.optional(), max_eta_minutes: price.optional(),
   exclude_allergens: allergens.optional(), diet: diet.optional(),
@@ -57,6 +66,8 @@ const quantity = z.int().positive().max(1000)
 export const inputs = {
   search_restaurants: z.strictObject({
     ...menuFilters, city: city.optional(), cuisine: text.optional(), min_rating: rating.optional(),
+    preference: z.enum(['usual','last','now',...meal.options]).optional()
+      .describe('usual and last restrict to your delivered dishes. now ranks by India time. Named meals prefer suitable dishes.'),
     limit: z.int().min(1).max(20).optional(), cursor: z.string().regex(/^[0-9]{1,4}$/).optional(),
   }),
   get_menu: z.strictObject({ restaurant_id: restaurantId, ...menuFilters }),

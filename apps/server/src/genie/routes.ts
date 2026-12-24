@@ -14,9 +14,9 @@ function port(req: Request) {
   return req.socket.localPort
 }
 
-export function genie(app: Express, pool: Pool) {
+export function genie(app: Express, pool: Pool, clock=Date.now) {
   const bridge = createBridge()
-  const respond = controller(pool)
+  const respond = controller(pool,clock)
   app.get('/api/chat', async (req, res) => {
     const { owner } = await authenticate(pool, req)
     const history = await pool.query(`SELECT message,result FROM chat_turns WHERE owner_id=$1 AND result IS NOT NULL

@@ -20,6 +20,12 @@ $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentTy
 
 On 24 December 2026 the official TypeScript SDK client passed the [public smoke test](scripts/smoke.mjs) on release `2b9404a`. It verified all eight tools, user isolation, rejection of blocked orders, single-use confirmations, double approval at ₹2,860, cancellation and event replay.
 
+## Get a personal pick
+
+Choose the meal shortcut or ask “What should I eat right now?” or “Kya khaun under ₹350?” Genie checks the current menu for a compatible choice. Breakfast starts at 06:00 India time, lunch at 11:00, snacks at 16:00, dinner at 19:00 and late night at 23:00. An explicit request such as “Suggest breakfast” overrides the clock.
+
+After a simulated delivery, try **My usual** or **Orders → Last delivery**. Genie looks for one eligible dish from completed orders. It ignores cancelled orders, checks today's price, and asks before adding anything. **Add this** opens a fresh preview requiring separate approval. If there is no suitable history, Genie asks what to try next. These shortcuts work without an AI key.
+
 ## Try a group order
 
 1. Open Genie and choose **Edit preferences** in the cart. For a Bengaluru demo, set the budget to ₹1,500 and ask for “Order idli from Chaat Hub 1”.

@@ -20,7 +20,7 @@ Use snake_case, strict objects, integer INR and integer minutes. A question mark
 
 | Name | Input fields | Success payload |
 | --- | --- | --- |
-| `search_restaurants` | `city?`, `query?`, `cuisine?`, `veg?`, `diet?`, `min_rating?`, `max_price?`, `max_eta_minutes?`, `min_spice?`, `max_spice?`, `exclude_allergens?`, `limit?`, `cursor?` | `restaurants[]` with a public `restaurant` and its top three matching `dishes`, plus `next_cursor` |
+| `search_restaurants` | `city?`, `query?`, `cuisine?`, `veg?`, `diet?`, `min_rating?`, `max_price?`, `max_eta_minutes?`, `min_spice?`, `max_spice?`, `exclude_allergens?`, `preference?`, `limit?`, `cursor?` | `restaurants[]` with a public `restaurant` and its top three matching `dishes`, plus `next_cursor` |
 | `get_menu` | `restaurant_id`, optional dish filters as above | Restaurant identity, availability and `dishes[]` with original IDs, diet, Jain flag, allergens, spice, rating, price, prep and ETA |
 | `add_to_cart` | `dish_id`, `quantity?`, `action?`, `replace_dish_id?`, `expected_revision?`, `constraints?` | Updated cart |
 | `view_cart` | `{}` | Cart, including empty state |
@@ -52,6 +52,10 @@ Genie uses one authenticated conversation per owner. External clients use the sa
 - Record a fresh non-secret `card_id` for each approval step. Chat turns carry a unique `turn_id`, the message and an optional `reply_to_card_id`. Only a new affirmative turn bound to the pending card may call placement. Completed retries replay the stored reply.
 - Bind Genie approvals to the authenticated server-side conversation and card through the internal credential context. The MCP arguments for placement remain exactly `{"confirmation_id":"..."}`. Public callers cannot set an approval stage, client identity or Genie context. The external path still requires a valid secret for each stage.
 - Save the owner-scoped `preview_ref` before sending placement. On a transport timeout, use `track_order({"preview_ref":"..."})` to recover the existing order. A missing receipt can mean a transaction is still in progress. Reconcile under the cart lock before replacing a preview. Never treat a timeout as permission to place again. Reject unknown or foreign references identically. The reference grants no write authority.
+
+### Personalized search
+
+Omitting `preference` keeps standard ranking and omits history. `usual` limits results to eligible dish IDs from the authenticated user's 30 most recent delivered orders. `last` restricts that set to the most recent delivery. `now` uses the current meal period in India. `breakfast`, `lunch`, `snack`, `dinner` and `late night` set it explicitly. Meal ranking is a soft preference. Matching past dishes can include `previous_orders`, the number of deliveries containing that ID in the selected window. No order identifiers or other users’ history are returned.
 
 ### Group contributions
 

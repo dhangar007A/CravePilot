@@ -64,6 +64,24 @@ test('account signup, sign out and sign in', async ({page}) => {
   await expect(page.getByRole('button',{name:'Account',exact:true})).toBeVisible()
 })
 
+test('meal suggestions require a separate add and a new guest has no order history',async ({page})=>{
+  test.setTimeout(60000)
+  await page.goto(base)
+  await page.getByRole('button',{name:'My usual',exact:true}).click()
+  await expect(page.getByText(/couldn’t find a matching delivered dish/)).toBeVisible()
+  await expect(page.getByRole('button',{name:'Add this'})).toHaveCount(0)
+  await page.getByRole('button',{name:'New chat'}).click()
+  await page.getByRole('button',{name:/^(Breakfast|Lunch|Snack|Dinner|Late night) pick$/}).click()
+  await expect(page.locator('aside')).toContainText('Your cart is empty')
+  const add=page.getByRole('button',{name:'Add this',exact:true})
+  await expect(add).toBeVisible()
+  await page.reload()
+  await add.click()
+  await expect(page.getByRole('button',{name:/Place order/})).toBeVisible()
+  await page.getByRole('button',{name:'No thanks'}).click()
+  await expect(page.getByText(/won’t place/)).toBeVisible()
+})
+
 test('a mobile friend can contribute but only the host can approve the revised total', async ({browser,page}) => {
   test.setTimeout(90000)
   const friend = await browser.newPage({viewport:{width:360,height:780}})

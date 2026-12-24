@@ -10,7 +10,7 @@ export function commerce(pool: Pool, clock: Clock = Date.now) {
     const user = await readUser(db, owner, tool !== 'get_menu' && tool !== 'search_restaurants')
     async function execute() {
       switch (tool) {
-        case 'search_restaurants': return catalogue(db, user, inputs[tool].parse(args))
+        case 'search_restaurants': return catalogue(db, user, inputs[tool].parse(args), undefined, clock)
         case 'get_menu': {
           const { restaurant_id, ...filters } = inputs[tool].parse(args)
           return catalogue(db, user, filters, restaurant_id)

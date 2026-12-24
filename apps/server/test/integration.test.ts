@@ -533,6 +533,60 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.ok(!accepted.order)
   })
 
+  await t.test('meal ranking changes with IST and never mutates the cart on a suggestion',async ()=>{
+    const user=await token()
+    const mcp=await open(user)
+    const previous=now
+    try {
+      now=Date.parse('2026-12-24T05:29:00Z')
+      const morning=await call(mcp,'search_restaurants',{preference:'now'})
+      assert.match(morning.restaurants[0]!.dishes[0]!.name,/dosa|idli|upma|medu vada|paratha/i)
+      assert.match((await chat(user,'What should I eat right now?')).text,/breakfast pick/)
+      now+=60000
+      const lunch=await chat(user,'Kya khaun under 350?')
+      assert.match(lunch.text,/lunch pick/)
+      assert.equal(lunch.cart?.total,0)
+      assert.equal(lunch.suggestedRevision,lunch.cart?.revision)
+      const add=await chat(user,'Add this')
+      assert.equal(add.kind,'preview')
+      assert.equal(add.cart?.effective_budget,349)
+    } finally { now=previous }
+  })
+
+  await t.test('usual and last use scoped delivered IDs, frequency, live restrictions and fresh consent',async ()=>{
+    const user=await token()
+    const client=await open(user)
+    const other=await open(await token())
+    async function buy(dish_id:string,cancel=false) {
+      await call(client,'add_to_cart',{dish_id})
+      const {confirmation_id}=await call(client,'preview_order')
+      const {order}=await call(client,'place_order',{confirmation_id})
+      if(cancel) await call(client,'cancel_order',{order_id:order!.order_id})
+      now+=61000
+      await tick(pool,now)
+    }
+    await buy('D0003')
+    await buy('D0003')
+    await buy('D0005')
+    await buy('D0001',true)
+    assert.equal((await call(other,'search_restaurants',{preference:'usual'})).restaurants.length,0)
+    const usual=await chat(user,'Suggest my usual')
+    assert.match(usual.text,/2 times/)
+    assert.match(usual.text,/Rava Upma/)
+    assert.equal(usual.cart?.total,0)
+    assert.equal((await chat(user,'yes')).kind,'clarify')
+    const last=await chat(user,'Same as last time')
+    assert.match(last.text,/Idli Sambar/)
+    assert.equal((await chat(user,'my usual under 100')).kind,'clarify')
+    await chat(user,'no')
+    const safe=await chat(user,'my usual without gluten')
+    assert.match(safe.text,/Idli Sambar/)
+    const preview=await chat(user,'add this')
+    assert.equal(preview.card?.cart.lines[0]?.dish_id,'D0005')
+    assert.deepEqual(preview.card?.cart.constraints.exclude_allergens,['gluten'])
+    assert.ok(!preview.order)
+  })
+
   await t.test('group invites constrain both profiles, serialize additions and never delegate checkout',async ()=>{
     const host = await token({...info,budget:800})
     const guest = await token({...info,allergens:['gluten'],diet:'nonveg'})

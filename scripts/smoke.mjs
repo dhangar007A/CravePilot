@@ -102,6 +102,23 @@ try {
   const placed = await large('place_order', { confirmation_id:extra.approval.confirmation_id })
   assert.equal(placed.order.total,2860)
   assert.equal((await large('cancel_order', { order_id:placed.order.order_id })).status,'CANCELLED')
+  assert.equal((await a('search_restaurants',{preference:'usual'})).restaurants.length,0)
+  assert.ok((await a('search_restaurants',{preference:'now'})).restaurants.length)
+  if (process.argv.includes('--delivery')) {
+    await a('add_to_cart',{dish_id:'D0003'})
+    const nextQuote = await a('preview_order')
+    const nextOrder = await a('place_order',{confirmation_id:nextQuote.confirmation_id})
+    console.log('Waiting for the simulated delivery before checking recommendations')
+    await new Promise(resolve=>setTimeout(resolve,62000))
+    const delivered = await a('track_order',{order_id:nextOrder.order.order_id})
+    assert.equal(delivered.status,'DELIVERED')
+    const usual = await a('search_restaurants',{preference:'usual'})
+    assert.deepEqual(usual.restaurants.flatMap(r=>r.dishes.map(d=>[d.id,d.previous_orders])),[['D0003',1]])
+    assert.equal((await a('search_restaurants',{preference:'usual',exclude_allergens:['gluten']})).restaurants.length,0)
+    assert.equal((await b('search_restaurants',{preference:'usual'})).restaurants.length,0)
+    assert.equal((await a('view_cart')).total,0)
+    console.log('PASS • delivery memory, current exclusions, isolation and unchanged cart')
+  }
   console.log(url.origin, 'PASS • readiness, auth, origin, eight MCP schemas, diet, allergens, closure, isolation, checkout, replay, cancellation, SSE reconnect and double approval')
 } finally {
   await Promise.allSettled(clients.map(client => client.close()))

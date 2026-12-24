@@ -40,7 +40,7 @@ export function createApp(pool: Pool, clock = Date.now) {
     const {owner} = await authenticate(pool,req)
     res.json(await group(pool,owner,groupRequest.parse(req.body)))
   })
-  const bridge = genie(app, pool)
+  const bridge = genie(app, pool, clock)
   app.all('/mcp', async (req, res) => {
     const internal = bridge.resolve(req.get('authorization'))
     if (internal) {

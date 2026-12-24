@@ -7,7 +7,7 @@ import type { Commerce } from '../../../../packages/commerce/src/service.js'
 import { CommerceError } from '../../../../packages/commerce/src/policy.js'
 
 const descriptions: Record<Tool, string> = {
-  search_restaurants: 'Search open restaurants by city, dish, cuisine, rating, INR price, spice (0–5) and ETA in minutes. Returns up to three matching dishes per restaurant.',
+  search_restaurants: 'Search open restaurants by city, dish, cuisine, rating, INR price, spice (0–5) and ETA. Optional preference ranks by meal time or restricts to the user’s delivered dishes. Returns up to three matching dishes per restaurant.',
   get_menu: 'List compatible dishes for a restaurant with INR prices, allergens and ETA in minutes. Check availability before choosing.',
   add_to_cart: 'Add a dish (default quantity 1), set quantity, remove, or replace replace_dish_id with dish_id. Pass active constraints including max_total in INR.',
   view_cart: 'Read the current cart, revision, restrictions and total in INR.',

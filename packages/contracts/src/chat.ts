@@ -18,6 +18,7 @@ export type Trace = { name: Tool, ms: number, detail: string }
 export type Reply = {
   text: string, kind: 'clarify' | 'preview' | 'refusal' | 'status' | 'placed' | 'cancelled' | 'error',
   calls: Trace[], cart?: Cart, card?: Card, order?: Order,
+  suggestedRevision?: number,
   usage?: { model: string, input: number | null, output: number | null, local: boolean, provider?: 'openai',
     outcome: 'search' | 'abstained' | 'failed' | 'view_cart' | 'track_order' },
 }

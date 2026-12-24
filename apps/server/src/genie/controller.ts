@@ -1,4 +1,5 @@
 import type { Cart, Profile, Input, Constraints } from '../../../../packages/contracts/src/index.js'
+import { meal, mealAt } from '../../../../packages/contracts/src/index.js'
 import type { Card, Order, Reply, Turn } from '../../../../packages/contracts/src/chat.js'
 import { interpret } from './intent.js'
 import { modelSearch } from './model.js'
@@ -17,7 +18,7 @@ export type State = {
 const yes = /^(yes|yes please|confirm|confirm order|place it|haan|ha|han|haan ji|h[āa]n ji)[.! ]*$/i
 const no = /^(no|no thanks|decline|nahi|nahin|cancel|never mind|stop)[.! ]*$/i
 
-export function controller(pool:Pool) {
+export function controller(pool:Pool, clock=Date.now) {
   // Only the opaque card reference and quote are persisted. A restart requires a new approval.
   const secrets = new Map<string, string>()
   return async function respond(call: Call, emit: Emit, state: State, turn: Turn, profile: Profile, nextCard: string, owner:string): Promise<Reply> {
@@ -147,13 +148,15 @@ export function controller(pool:Pool) {
         }
       } else {
         let query = intent.query
-        if (/\b(my usual|same as last time|order again)\b/.test(text) && state.orderId) {
-          const order = await call('track_order', { order_id: state.orderId })
-          if (order.status !== 'CANCELLED') query = order.lines[0]?.name
-        }
-        let inferred = false
+        const repeat = /\b(my usual|my favourite|my favorite|mera usual)\b/.test(text) ? 'usual'
+          : /\b(same as last time|order again|last order again)\b/.test(text) ? 'last' : undefined
+        const recommend = /\b(suggest|recommend|pick for me|what should i eat|kya khaun|ideas|surprise me)\b/.test(text)
+        const period = meal.options.find(m=>text.includes(m)) ?? (recommend ? mealAt(clock()) : undefined)
+        const preference = repeat ?? period
+        let inferred = !!repeat || recommend
         const usePlanner = process.env.GENIE_ROUTING === 'full' || (!intent.clear && !query)
-        if (configuredOpenAI() && usePlanner && !intent.shop && query === intent.query) {
+        const localPick = repeat || /\b(right now|kya khaun|what should i eat)\b/.test(text) && recommend
+        if (!localPick && configuredOpenAI() && usePlanner && !intent.shop) {
           const plan = await budgetedPlan(pool,owner,turn.turn_id,message)
           if (plan) result.usage = plan.usage
           if (!plan || plan.usage.outcome === 'failed') {
@@ -188,7 +191,7 @@ export function controller(pool:Pool) {
               state.awaitingDish = {quantity,constraints:rules}
               return finish('clarify','What dish or cuisine are you in the mood for?')
           }
-        } else if (!intent.clear && !query) {
+        } else if (!intent.clear && !query && !preference) {
           const proposal = await modelSearch(message)
           if (proposal) result.usage = proposal.usage
           if (!proposal?.query) {
@@ -203,18 +206,22 @@ export function controller(pool:Pool) {
         const max_price = Math.floor(remaining / quantity)
         if (max_price <= 0) return finish('refusal', 'Your basket is already at its limit. You can edit it or review your budget.')
         const { max_total: _cap, ...filters } = tighten(cart.constraints, rules)
-        const searchArgs = { ...filters, query, cuisine: intent.cuisine, max_price, limit: 20 }
+        const searchArgs:Input<'search_restaurants'> = { ...filters, query, cuisine: intent.cuisine, max_price, limit: 20, preference }
         const search = await call('search_restaurants', searchArgs)
         const match = search.restaurants.find(r => (!cart.restaurant_id || r.restaurant.id === cart.restaurant_id)
           && (!intent.shop || r.restaurant.name.toLowerCase() === intent.shop))
         let item = match?.dishes[0]
-        if (match && intent.shop && intent.dish) {
+        if (match && intent.shop && intent.dish && !repeat) {
           // Search returns only three picks per venue. A named dish can be further down the menu.
           const menu = await call('get_menu', { restaurant_id:match.restaurant.id })
           const dish = intent.dish
           item = menu.dishes.find(d => d.name.toLowerCase().includes(dish) && d.price <= max_price
             && !blocked(profile,filters,d,d.eta_minutes))
           if (!item) return finish('refusal', `I can’t find a compatible ${dish} at ${match.restaurant.name}. Should I check another restaurant?`)
+        }
+        if (repeat && (!item || !match || (intent.shop && intent.dish && !item.name.toLowerCase().includes(intent.dish)))) {
+          state.awaitingDish = {quantity,constraints:rules}
+          return finish('clarify','I couldn’t find a matching delivered dish within your current limits. What would you like instead?')
         }
         if (!item || !match) {
           const why = intent.shop ? 'I couldn’t verify that restaurant.' : `No compatible ${query ?? intent.cuisine ?? 'dish'} fits the current limits.`
@@ -227,6 +234,7 @@ export function controller(pool:Pool) {
             const pick = other?.dishes[0]
             if (other && pick) {
               state.suggestion = { dish:pick.id, quantity, constraints:rules, revision:cart.revision }
+              result.suggestedRevision = cart.revision
               return finish('refusal', `${why} I found ${quantity} × ${pick.name} at ${other.restaurant.name} for ₹${quantity * pick.price}. Say “add this” if you want that instead.`)
             }
           }
@@ -234,6 +242,10 @@ export function controller(pool:Pool) {
         }
         if (inferred || /\b(show me|suggest|recommend|find me|options|browse)\b/.test(text)) {
           state.suggestion = { dish:item.id, quantity, constraints:rules, revision:cart.revision }
+          result.suggestedRevision = cart.revision
+          if (repeat === 'last') intro += 'From your last delivery. '
+          else if (repeat) intro += item.previous_orders === 1 ? 'From a past delivery. ' : 'You’ve ordered this ' + item.previous_orders + ' times. '
+          else if (period) intro += 'My ' + period + ' pick. ' + (item.previous_orders ? 'You’ve had this before. ' : '')
           return finish('status', `${intro}Try ${quantity} × ${item.name} from ${match.restaurant.name} for ₹${quantity * item.price} (${item.eta_minutes} min). Say “add this” to choose it.`)
         }
         edit = { dish_id: item.id, quantity, expected_revision: cart.revision, constraints: rules }

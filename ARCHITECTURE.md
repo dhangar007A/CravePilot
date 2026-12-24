@@ -49,6 +49,12 @@ Serve the built Vite app and Node API from one origin. Run a long-lived Node pro
 
 For example, in the supplied Bengaluru dataset, one D2114 at ₹272 meets the spicy vegetarian request under ₹300 within 30 minutes. Two cost ₹544. On “make it two”, reject the change before mutation and ask about the cap. If accepted, an explicit one-order budget change must also cover the ₹500 default. Preview afresh. A generic yes to the budget question is never a checkout event.
 
+## Recommendation ranking
+
+The optional `search_restaurants.preference` changes ranking before the top three dishes per venue are selected. The authenticated owner is supplied by commerce. The database query counts each exact dish once per delivered order in the last 30 deliveries. It excludes cancelled and in-progress orders and does not use chat transcripts. `usual` ranks eligible repeats by frequency and then recency. `last` restricts the search to one delivered order. Both use current prices and delivery estimates. A repeated dish is offered as one serving by default, never a duplicate checkout.
+
+For meal suggestions, a shared India-time clock maps the hour to a meal period. After all mandatory filters, exact names take priority, then a dish-name match for the period, delivery frequency and recency, rating, ETA, price and stable ID. If no meal-specific match exists, the best eligible dish can still be suggested. This is a heuristic. It does not infer dietary suitability. The client only enables **Add this** at the suggested revision. The server stores the proposed dish, quantity and restrictions and checks the revision again on add. Placement always requires a fresh preview.
+
 ## Group order permissions
 
 The host shares an add-only invitation for one restaurant. A 32-byte random secret travels in the fragment and authenticated request body. PostgreSQL stores only its digest. Creation replaces an earlier link. A visitor uses their own guest or account identity. No host credentials, orders, private preferences or conversation are returned.
