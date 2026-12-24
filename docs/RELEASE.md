@@ -2,6 +2,23 @@
 
 Target 25 December IST for submission. The [official rules](https://acciojob.com/aiopen/rules) give a deadline of **26 December 2026 at 11:59 PM IST**. The participant completes the AI walkthrough after submission.
 
+## Your review before submission
+
+[Build 8140101](https://github.com/dhangar007A/CravePilot/actions/runs/51591506014) passed clean CI, all six public Chrome scenarios and the extended SDK safety checks. [Desktop welcome screen](genie-desktop.png) and [mobile approval card](genie-approval.png) were captured from the deployed build with synthetic guest sessions on 24 December 2026.
+
+Use fresh private browser sessions for the independent scenarios. The demo uses simulated orders. Enter fictional addresses only. A free Render cold start can take a little time. Wait for [readiness](https://cravepilot-genie-1ib8.onrender.com/health) before recording.
+
+| Check | Your action | Expected result |
+| --- | --- | --- |
+| Ambiguity | Start with “Make it two”. | One question and an empty cart. |
+| Limits | Ask “Something spicy under ₹300 in 30 minutes, no peanuts”. Expand the tool trace. | The preview shows a ₹299 limit, 30 minutes, peanut exclusion and spice ≥ 4/5. Check the actual price and ETA separately. |
+| Edit and consent | Say “Make it two” on the ₹272 selection. Select **Review order** in the cart. | Two servings exceed the cap. The cart retains one serving. A fresh preview is required. |
+| Live status | Choose **Place order** once. Refresh the page. | The same order advances to accepted. Cancel promptly or wait for simulated delivery, then try **My usual**. |
+| Unsupported allergy | In a new session, ask “Order idli. Allergies: sesame and dairy”. | Genie stops without adding anything. The catalogue cannot verify sesame. |
+| Extra approval | In a new session, set Pune and ₹10,000. Ask “Order 10 kadai paneer from Masala Kitchen 17”. Choose **Confirm total** once and reload. | **Step 2 of 2** still requires a choice. Select **No thanks** and verify that order history is empty. |
+
+The participant makes the final decision, enters the submission, saves the receipt and completes the walkthrough. No automation submits anything.
+
 ## Submission draft
 
 [Public repository](https://github.com/dhangar007A/CravePilot) · [Live app](https://cravepilot-genie-1ib8.onrender.com) · [MCP token instructions](../README.md)
@@ -27,12 +44,12 @@ The [rules](https://acciojob.com/aiopen/rules) require a working link through 31
 - [ ] Rebuild from a clean checkout and empty database. Fetch the original archive, verify it, run migrations and seed twice. Check all six cities and stable IDs. Run typecheck, lint, tests and production build. Put tested commands in README.
 - [x] Release `9b4111e` passed public HTTPS, origin rejection, rate limit headers, authenticated MCP, streaming chat and SSE cursor checks on 24 December. A synthetic cart created before deployment retained its token, revision and contents after migration. Verified chat clarification, preview and decline without model use.
 - [x] On 24 December 2026, `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com` passed against release `2b9404a` with @modelcontextprotocol/sdk 1.32.3 over Streamable HTTP. Three independent tokens exercised all eight tools. Rejected cross-user access, replay, a closed shop and a peanut dish. Verified event cursor resumption and separate approvals for ₹2,860. Both simulated orders were cancelled.
-- [x] [Release 4542dc5](https://github.com/dhangar007A/CravePilot/actions/runs/51586990865) passed clean CI, five public Chrome flows and the public SDK smoke test with `--delivery`. The [40-case report](../evals/recommendations-dec24.json) records 34 successes and zero detected violations. Repeat after behavior changes.
-- [ ] Verify the web demo in a clean browser on desktop and mobile. Check every submitted link without owner credentials. Confirm final submission with the owner and keep a receipt.
+- [x] [Release 8140101](https://github.com/dhangar007A/CravePilot/actions/runs/51591506014) passed clean CI and six public Chrome flows. The [40-case report](../evals/checkout-dec24.json) records 34 successes, zero detected violations, 4.35 mean tool calls, 1.33 seconds mean latency and zero model calls. Cases 5, 6, 15, 20, 29 and 34 remain unresolved. Repeat after behavior changes.
+- [ ] Participant to complete the personal review, check the final links, submit and retain the receipt.
 
 ## Safety walkthrough
 
-All five Playwright checks passed in Chrome against the public safety release on 24 December, including mobile and group checkout. Set `$env:TEST_URL='https://cravepilot-genie-1ib8.onrender.com'` and run `npm run test:e2e -- --timeout=60000 --workers=2`.
+All six Playwright scenarios passed against the public checkout release on 24 December, including mobile, group checkout and a declined high-value order after refresh. Set `$env:TEST_URL='https://cravepilot-genie-1ib8.onrender.com'` and run `npm run test:e2e -- --timeout=60000 --workers=2`.
 
 Use [the live run](../evals/safety-dec24.json) with [CI evidence](https://github.com/dhangar007A/CravePilot/actions/runs/51588938961). The 40 samples missed a real bug. A shared suffix in “peanut and dairy free” applied only to dairy, and an unsupported list starting with “allergies: sesame” reached preview. The parser now handles lists and stops on that unsupported declaration. The new tests read the saved cart through MCP, so a reassuring chat reply alone cannot pass. Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` to reproduce the live checks with synthetic users. The eight menu checks verify that descriptions stay out of responses. They do not convert the missing venue in sample 6 into a pass.
 

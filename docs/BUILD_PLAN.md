@@ -24,7 +24,7 @@ The [official deadline](https://acciojob.com/aiopen/rules) is **26 December 2026
 
 ## 25 December · Verify and submit
 
-- [x] **Checkout review, 24 December.** Reviewed desktop and 360 px mobile layouts and verified six local Chrome flows via `npm run test:e2e`, including a refreshed high-value preview and a declined second approval. The participant handles final review and submission personally.
+- [x] **Checkout review, 24 December.** [Release 8140101](https://github.com/dhangar007A/CravePilot/actions/runs/51591506014) passed clean CI, all six local and live Chrome flows via `npm run test:e2e` and public `scripts/smoke.mjs --safety` checks. Verified desktop and 360 px mobile layouts, a refreshed high-value preview and a declined second approval. [Personal review guide](RELEASE.md#your-review-before-submission) includes screenshots. The participant handles final review and submission personally.
 
 - [x] **Additional safety checks, 24 December.** Reproduced a dropped peanut exclusion and an unexpected preview for an unsupported allergy list. Fixed the parser and verified persisted cart limits. `npm run typecheck`, `npm test` (10), `npm run test:integration` (27 results), dataset verification and the isolated 40-case rerun passed baseline comparison (34 successful, zero detected violations, no model attempts).
 

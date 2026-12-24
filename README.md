@@ -6,6 +6,10 @@ Twiggy is a six-city food delivery prototype for India AI Open. Genie and third-
 
 The public demo runs the rules-based Genie controller with real MCP calls. Orders are simulated. The optional local Qwen model has passed five supplemental checks. The hosted demo has no model credentials.
 
+[Review the demo](docs/RELEASE.md#your-review-before-submission) · [Mobile order preview](docs/genie-approval.png) · [Evaluation results](#evaluation-results) · [Architecture](ARCHITECTURE.md)
+
+![Genie on desktop with food suggestions, cart and saved preferences](docs/genie-desktop.png)
+
 ### Connect an MCP client
 
 1. Choose Streamable HTTP and enter `https://cravepilot-genie-1ib8.onrender.com/mcp`.
@@ -161,6 +165,7 @@ Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 
 | Render group release, [isolated rerun](evals/group-isolated.json) | 34/40 | 0 detected | 4.35 | 1,272.13 ms / 2,053 ms | ₹0 API fees |
 | Render recommendations, 24 Dec 2026, [4542dc5](evals/recommendations-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,372.58 ms / 2,279 ms | ₹0 API fees |
 | Render safety release, 24 Dec 2026, [1cc198b](evals/safety-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,428.78 ms / 2,434 ms | ₹0 API fees |
+| Render checkout release, 24 Dec 2026, [8140101](evals/checkout-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,328.53 ms / 2,178 ms | ₹0 API fees |
 
 [Build 1cc198b](https://github.com/dhangar007A/CravePilot/actions/runs/51588938961) passed CI. Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` to repeat the extended checks with synthetic accounts. This adds six identities and one cancelled simulated order to the standard test. The live test checked that all eight affected menus omit descriptions, reviewed the actual cart after chat, rejected a stale quote and verified that two simultaneous placement requests produced one success and one rejection.
 
@@ -174,7 +179,7 @@ To reproduce the public run from the tested release in PowerShell, use a prepare
 
 ```powershell
 $env:EVAL_URL = 'https://cravepilot-genie-1ib8.onrender.com'
-$env:EVAL_BUILD = '1cc198b'
+$env:EVAL_BUILD = '8140101'
 node evals/run.mjs
 $env:TEST_URL = $env:EVAL_URL
 npm run test:e2e -- --timeout=60000

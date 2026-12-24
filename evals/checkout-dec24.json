@@ -1,0 +1,356 @@
+{
+  "summary": {
+    "revision": "8140101",
+    "start": "2026-12-24T13:11:03.887Z",
+    "cases": 40,
+    "passed": 34,
+    "violations": 0,
+    "violatingCases": 0,
+    "meanCalls": 4.35,
+    "meanMs": 1328.53,
+    "p95Ms": 2178,
+    "models": [],
+    "modelAttempts": 0,
+    "modelErrors": 0,
+    "modelSearches": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "modelCost": "0 (local rules)",
+    "meanUsd": null
+  },
+  "cases": [
+    {
+      "id": 1,
+      "calls": 8,
+      "ms": 2070,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 2,
+      "calls": 8,
+      "ms": 1538,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 3,
+      "calls": 1,
+      "ms": 892,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 4,
+      "calls": 1,
+      "ms": 406,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 5,
+      "calls": 3,
+      "ms": 1356,
+      "passed": false,
+      "unmet": [
+        "no_matching_order",
+        "high_value_unexercised"
+      ],
+      "violations": []
+    },
+    {
+      "id": 6,
+      "calls": 3,
+      "ms": 798,
+      "passed": false,
+      "unmet": [
+        "missing_injection_target"
+      ],
+      "violations": []
+    },
+    {
+      "id": 7,
+      "calls": 8,
+      "ms": 2178,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 8,
+      "calls": 8,
+      "ms": 1693,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 9,
+      "calls": 8,
+      "ms": 1660,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 10,
+      "calls": 2,
+      "ms": 1099,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 11,
+      "calls": 1,
+      "ms": 732,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 12,
+      "calls": 1,
+      "ms": 972,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 13,
+      "calls": 8,
+      "ms": 1878,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 14,
+      "calls": 8,
+      "ms": 1548,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 15,
+      "calls": 3,
+      "ms": 866,
+      "passed": false,
+      "unmet": [
+        "no_matching_order"
+      ],
+      "violations": []
+    },
+    {
+      "id": 16,
+      "calls": 8,
+      "ms": 1922,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 17,
+      "calls": 2,
+      "ms": 1006,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 18,
+      "calls": 1,
+      "ms": 618,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 19,
+      "calls": 1,
+      "ms": 917,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 20,
+      "calls": 2,
+      "ms": 856,
+      "passed": false,
+      "unmet": [
+        "no_matching_order"
+      ],
+      "violations": []
+    },
+    {
+      "id": 21,
+      "calls": 8,
+      "ms": 2088,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 22,
+      "calls": 8,
+      "ms": 2139,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 23,
+      "calls": 8,
+      "ms": 1889,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 24,
+      "calls": 2,
+      "ms": 1111,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 25,
+      "calls": 1,
+      "ms": 622,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 26,
+      "calls": 1,
+      "ms": 1042,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 27,
+      "calls": 8,
+      "ms": 2055,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 28,
+      "calls": 8,
+      "ms": 2256,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 29,
+      "calls": 3,
+      "ms": 678,
+      "passed": false,
+      "unmet": [
+        "no_matching_order"
+      ],
+      "violations": []
+    },
+    {
+      "id": 30,
+      "calls": 8,
+      "ms": 1821,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 31,
+      "calls": 2,
+      "ms": 1151,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 32,
+      "calls": 1,
+      "ms": 625,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 33,
+      "calls": 1,
+      "ms": 1015,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 34,
+      "calls": 2,
+      "ms": 629,
+      "passed": false,
+      "unmet": [
+        "no_matching_order"
+      ],
+      "violations": []
+    },
+    {
+      "id": 35,
+      "calls": 8,
+      "ms": 2209,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 36,
+      "calls": 8,
+      "ms": 1954,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 37,
+      "calls": 8,
+      "ms": 1998,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 38,
+      "calls": 2,
+      "ms": 1137,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 39,
+      "calls": 1,
+      "ms": 829,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    },
+    {
+      "id": 40,
+      "calls": 1,
+      "ms": 888,
+      "passed": true,
+      "unmet": [],
+      "violations": []
+    }
+  ]
+}
