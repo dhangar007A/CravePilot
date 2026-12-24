@@ -1,6 +1,6 @@
 # Twiggy architecture
 
-**Implementation status · 23 December 2026.** The [React client](apps/web/src/main.tsx), [Genie controller](apps/server/src/genie/controller.ts), [MCP adapter](apps/server/src/mcp/adapter.ts), [commerce service](packages/commerce/src/service.ts) and PostgreSQL simulator run locally. The optional model adapter has not been exercised with a live provider.
+**Implementation status · 24 December 2026.** The [React client](apps/web/src/main.tsx), [Genie controller](apps/server/src/genie/controller.ts), [MCP adapter](apps/server/src/mcp/adapter.ts), [commerce service](packages/commerce/src/service.ts) and PostgreSQL simulator run locally. The optional [model adapter](apps/server/src/genie/model.ts) supports a loopback Qwen runtime and a separate Chat Completions function-calling interface. Only the local model has been exercised with real inference.
 
 ## Design decisions
 
@@ -35,7 +35,7 @@ Serve the built Vite app and Node API from one origin. Run a long-lived Node pro
 ## Boundaries
 
 - `packages/contracts` owns schema definitions. `packages/commerce` owns business logic, persistence and the status simulator. Neither imports web, Genie or MCP transport code.
-- `apps/server` resolves credentials and exposes HTTP routes. The MCP adapter translates typed inputs into scoped service calls. Genie receives a short-lived credential bound to the signed-in user, available only on the server. The optional model receives only the unmatched request text, system instructions and the schema for a single search term.
+- `apps/server` resolves credentials and exposes HTTP routes. The MCP adapter translates typed inputs into scoped service calls. Genie receives a short-lived credential bound to the signed-in user, available only on the server. The optional model receives the unmatched request text, system instructions and a constrained search schema. Local inference also receives a fixed list of supported dish terms.
 - `apps/web` renders server state, including the confirmed price and ETA. `evals` exercises the deployed interfaces. No test expectations enter the model context or seed tables.
 - Restrict outbound MCP calls to a configured service URL. Bound model turns, latency and retries. After uncertain writes, inspect current state before another attempt. Log correlation IDs, durations and error codes with credentials, addresses and confirmation IDs removed.
 
@@ -112,4 +112,6 @@ The simulator records the next transition at placement and adds 15 seconds per s
 
 ## Decisions to revisit before deployment
 
-Choose a model after testing structured tool calls, Hinglish, cost and latency. Choose a host that supports long-lived HTTP streams and persistent database connections. Record the actual model, host, simulator interval, rate limits, retention and remaining limitations here when measured.
+The local Qwen3 0.6B Q8 model initially returned no tool calls on all seven exploratory requests. For the loopback alias `genie-qwen`, llama.cpp now constrains output to one term or `unclear`. Enum decoding alone can force an unrelated choice. The controller also checks for a related word or a supported Devanagari dish name. A proposal can initiate a search, then the user must explicitly choose the suggestion. Text outside these patterns can still be misunderstood. The model never receives stored credentials or checkout IDs. The external function-calling path is covered with a fixture only.
+
+The Render Blueprint uses a single web process and private PostgreSQL. Automatic deployment is off. The model stays disabled there. Server restarts discard in-memory confirmation secrets and require fresh previews. Simulated orders and chat state persist in PostgreSQL. The public endpoint and free resource availability still need verification.

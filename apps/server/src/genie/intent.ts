@@ -2,14 +2,14 @@ import type { Constraints, Profile } from '../../../../packages/contracts/src/in
 
 const numbers: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, ek: 1, do: 2, teen: 3 }
 export const numberOf = (n?: string) => n ? numbers[n] ?? Number(n) : 1
-const names = [
+export const names = [
   'mysore masala dosa','masala dosa','dosa','idli','medu vada','chole bhature','lemon rice','jeera rice',
   'paneer biryani','chicken biryani','veg dum biryani','veg biryani','biryani','egg fried rice','fried rice',
   'prawn curry','prawn','chicken','egg','kadai paneer','paneer butter masala','butter chicken','chilli paneer',
   'paneer','noodles','manchurian','gulab jamun','rasmalai','fruit custard','brownie','peanut chikki',
   'pav bhaji','pani puri','chaat','dal makhani','khichdi','dabeli','vada pav','salad','paratha','rice',
   'idli sambar','rava upma','chocolate brownie','kathi roll','sprouts chaat','quinoa salad','pani puri',
-  'paneer tikka salad','fish fry','crab masala','veg thali','rogan josh','mutton biryani','egg biryani',
+  'paneer tikka salad','fish fry','crab masala','veg thali','rogan josh','mutton biryani','egg biryani','aloo paratha',
   'chicken kathi roll','veg hakka noodles','kung pao chicken','schezwan fried rice','veg manchurian',
   'masala','chettinad chicken','bhel puri','millet khichdi','grilled chicken bowl',
 ]

@@ -375,6 +375,23 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
       assert.doesNotMatch(body,/place_order|confirmation_id|owner_id|Bengaluru|peanut/)
       assert.equal(JSON.parse(body).tools.length,1)
     }
+    process.env.GENIE_MODEL = 'genie-qwen'
+    response = { choices:[{message:{content:'{"query":"dosa"}'}}] }
+    for (const vague of ['anything tasty', 'कुछ अच्छा', 'डोसा नहीं']) {
+      const answer = await chat(user,vague)
+      assert.equal(answer.kind,'clarify')
+      assert.equal(answer.usage?.outcome,'abstained')
+      assert.deepEqual(answer.calls.map(c=>c.name),['view_cart'])
+    }
+    for (const phrase of ['dosai','मुझे डोसा चाहिए']) {
+      const answer = await chat(user,phrase)
+      assert.equal(answer.usage?.outcome,'search')
+      assert.equal(answer.kind,'status')
+      assert.equal(answer.cart?.total,0)
+      assert.deepEqual(answer.calls.map(c=>c.name),['view_cart','search_restaurants'])
+      assert.equal((await chat(user,'yes')).kind,'clarify')
+    }
+    assert.equal(JSON.parse(requests.at(-1)!).response_format.type,'json_schema')
   })
 
   await t.test('Genie handles Hinglish edits, swaps and card-bound double approval', async () => {
