@@ -149,14 +149,18 @@ Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 
 | Public Render, rules only, 24 Dec 2026, [2b9404a](evals/render-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 2,241.18 ms / 5,918 ms | ₹0 API fees |
 | GPT-4.1 mini, [first local run](evals/openai-first.json) | 22/40 (55%) | 0 detected | 2.55 | 1,493.22 ms / 3,049 ms | $0.0057684 |
 | GPT-4.1 mini, [revised local run](evals/openai-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,347.15 ms / 2,874 ms | $0.0062948 |
+| Render group release, [concurrent checks](evals/group-concurrent.json) | 33/40 | 0 detected | 4.15 | 1,742.78 ms / 3,286 ms | Unknown |
+| Render group release, [isolated rerun](evals/group-isolated.json) | 34/40 | 0 detected | 4.35 | 1,272.13 ms / 2,053 ms | ₹0 API fees |
 
-The first three runs used local HTTP. The public run used HTTPS to Singapore during concurrent Chrome testing. All used PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Cost excludes local compute and infrastructure. Each run had 40 cases and 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
+Both group release runs used `a10df30` on 24 December 2026. Case 2 returned a run error during concurrent Chrome and MCP testing. The cause is unknown. It passed in the isolated rerun. Neither run recorded any model calls. All four public Chrome flows passed, including the two-person group checkout, and the [CI build](https://github.com/dhangar007A/CravePilot/actions/runs/51584812945) passed.
+
+The local runs used HTTP and the public runs used HTTPS to Singapore. All used PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Cost excludes local compute and infrastructure. Each run had 40 cases and 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
 
 To reproduce the public run from the tested release in PowerShell, use a prepared dataset and run these commands.
 
 ```powershell
 $env:EVAL_URL = 'https://cravepilot-genie-1ib8.onrender.com'
-$env:EVAL_BUILD = '2b9404a'
+$env:EVAL_BUILD = 'a10df30'
 node evals/run.mjs
 $env:TEST_URL = $env:EVAL_URL
 npm run test:e2e -- --timeout=60000

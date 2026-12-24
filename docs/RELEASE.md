@@ -12,6 +12,12 @@ Use this checklist with [the build plan](BUILD_PLAN.md). Target a tested submiss
 - [ ] Run the final evaluation and publish measured aggregates, selected IDs, cost assumptions and limitations. Rerun after behavior changes. Replace proposal language in README and ARCHITECTURE with tested facts.
 - [ ] Verify the web demo in a clean browser on desktop and mobile. Check every submitted link without owner credentials. Confirm final submission with the owner and keep a receipt.
 
+## Group order demo
+
+On 24 December, [release a10df30](https://github.com/dhangar007A/CravePilot/actions/runs/51584812945) passed all four public Chrome flows and the SDK smoke test. To repeat the group check, set `$env:TEST_URL='https://cravepilot-genie-1ib8.onrender.com'` and run `npm run test:e2e -- --grep "mobile friend"`. The test uses two clean browser contexts and places one simulated order.
+
+For a manual walkthrough, use a laptop and a phone in separate sessions. Set the laptop guest's budget to ₹1,500 and order idli from Chaat Hub 1. Create an invite in the cart. Add Mysore Masala Dosa on the phone. Point out that the first approval disappears. Review the revised cart and approve on the laptop. Reload on the phone to demonstrate closure. Never show a usable invitation or bearer token in a public recording.
+
 ## Three-minute demo
 
 | Time | Action | Evidence |
