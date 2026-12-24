@@ -10,6 +10,22 @@ const send = async (page,text) => {
   await input.press('Enter')
 }
 
+test('food cards respond to a mouse, respect reduced motion and work by keyboard', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto(base)
+  const card = page.getByRole('button',{name:'Masala dosa'})
+  await card.hover({position:{x:25,y:20}})
+  await expect.poll(()=>card.evaluate(el=>getComputedStyle(el).transform)).toMatch(/^matrix3d/)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect(card).toHaveCSS('transform','none')
+  await expect(page.locator('.chefStage .mascot')).toHaveCSS('animation-name','none')
+  await card.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.approval')).toContainText(/masala dosa/i)
+  await page.getByRole('button',{name:'No thanks'}).click()
+  await expect(page.getByText(/won’t place/)).toBeVisible()
+})
+
 test('guest order survives refresh, tool trace opens and status arrives by SSE', async ({page}) => {
   await page.goto(base)
   await send(page,'Something spicy under ₹300 within 30 minutes, no peanuts')

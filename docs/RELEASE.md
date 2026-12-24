@@ -4,7 +4,7 @@ Target 25 December IST for submission. The [official rules](https://acciojob.com
 
 ## Your review before submission
 
-[Build 8140101](https://github.com/dhangar007A/CravePilot/actions/runs/51591506014) passed clean CI, all six public Chrome scenarios and the extended SDK safety checks. [Desktop welcome screen](genie-desktop.png) and [mobile approval card](genie-approval.png) were captured from the deployed build with synthetic guest sessions on 24 December 2026.
+[Build 8140101](https://github.com/dhangar007A/CravePilot/actions/runs/51591506014) passed clean CI, all six public Chrome scenarios and the extended SDK safety checks. See the refreshed [desktop welcome screen](genie-desktop.png), [mobile welcome screen](genie-mobile.png) and [approval card](genie-approval.png) from synthetic guest sessions.
 
 Use fresh private browser sessions for the independent scenarios. The demo uses simulated orders. Enter fictional addresses only. A free Render cold start can take a little time. Wait for [readiness](https://cravepilot-genie-1ib8.onrender.com/health) before recording.
 

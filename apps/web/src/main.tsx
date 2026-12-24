@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUp, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock3, History, Leaf,
   MapPin, Mic, Minus, Pencil, Plus, RotateCcw, ShieldCheck, ShoppingBag, SlidersHorizontal,
   Sparkles, Square, Trash2, UserRound, Volume2, VolumeOff, X, Zap, Flame, WandSparkles,
+  Soup, Citrus, Pizza, Cherry,
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/fraunces/wght-italic.css'
@@ -38,6 +39,23 @@ const statusLabel = (v: string) => v.replaceAll('_',' ').toLowerCase()
 type Send = (text: string, edit?: Turn['edit']) => void
 type HistoryItem = { restaurant:string, order_id:string, status:string, total:number, placed_at:string }
 
+function tilt(event:PointerEvent<HTMLButtonElement>) {
+  const card = event.currentTarget
+  if (event.pointerType !== 'mouse' || event.type !== 'pointermove' ||
+    !matchMedia('(prefers-reduced-motion: no-preference) and (hover: hover)').matches) {
+    card.style.removeProperty('--pitch')
+    card.style.removeProperty('--yaw')
+    card.style.removeProperty('--light')
+    return
+  }
+  const {left,top,width,height} = card.getBoundingClientRect()
+  const x = (event.clientX-left)/width
+  const y = (event.clientY-top)/height
+  card.style.setProperty('--pitch', (0.5-y)*10+'deg')
+  card.style.setProperty('--yaw', (x-0.5)*13+'deg')
+  card.style.setProperty('--light', x*100+'% '+y*100+'%')
+}
+
 function Welcome({send}: { send: Send }) {
   const [meal,setMeal] = useState(()=>mealAt(Date.now()))
   useEffect(()=>{
@@ -45,11 +63,15 @@ function Welcome({send}: { send: Send }) {
     return ()=>clearInterval(tick)
   },[])
   return <section className="welcome">
-    <Genie/>
+    <div className="chefStage" aria-hidden="true">
+      <div className="orbit"><Soup/><Citrus/><Cherry/><Pizza/></div>
+      <Genie/>
+    </div>
     <h1>What are you <em>craving?</em></h1>
-    <p>Tell me your mood, budget or cravings. I’ll find your next meal.</p>
+    <p>Tell me your budget, timing and foods to avoid.</p>
     <div className="ideas">
-      {choices.map(([name, message],i) => <button key={i} className="idea" onClick={()=>send(message!)}>
+      {choices.map(([name, message],i) => <button key={i} className="idea" onClick={()=>send(message!)}
+        onPointerMove={tilt} onPointerLeave={tilt} onPointerCancel={tilt}>
         <div className={'food photo'+i}/><span>{name}<ArrowUpRight size={16}/></span>
       </button>)}
     </div>
