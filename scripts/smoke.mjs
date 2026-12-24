@@ -12,8 +12,8 @@ const request = (path, body, origin = url.origin) => fetch(new URL(path, url), {
   redirect: 'error', signal: AbortSignal.timeout(90000),
 })
 const clients = []
-async function user() {
-  const response = await request('/api/eval/token', { diet:'veg', allergens:['peanut'], city:'Bengaluru', budget:500 })
+async function user(city = 'Bengaluru', budget = 500) {
+  const response = await request('/api/eval/token', { diet:'veg', allergens:['peanut'], city, budget })
   assert.equal(response.status, 200)
   const { token } = await response.json()
   assert.ok(token)
@@ -25,7 +25,7 @@ async function user() {
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map(t => t.name).sort(), Object.keys(outputs).sort())
   assert.ok(tools.every(t => t.inputSchema.type === 'object' && t.outputSchema?.type === 'object'))
-  return async (name, args = {}, reject = '') => {
+  async function call(name, args = {}, reject = '') {
     const result = await client.callTool({ name, arguments:args })
     if (reject) {
       assert.ok(result.isError && JSON.stringify(result.content).includes(reject), name + ' expected ' + reject)
@@ -34,14 +34,35 @@ async function user() {
     assert.ok(!result.isError, name + ' failed')
     return outputs[name].parse(result.structuredContent)
   }
+  async function firstEvent(cursor = '0') {
+    const response = await fetch(new URL('/api/events', url), {
+      headers: { authorization:'Bearer ' + token, 'last-event-id':cursor, origin:url.origin },
+      redirect:'error', signal:AbortSignal.timeout(12000),
+    })
+    assert.equal(response.status,200)
+    assert.match(response.headers.get('content-type') ?? '', /^text\/event-stream/)
+    let buffer = ''
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+      buffer += chunk
+      if (!buffer.includes('\n\n')) continue
+      const first = buffer.split('\n\n')[0]
+      if (first === ': heartbeat') return null
+      const id = first.match(/^id: (\d+)$/m)?.[1]
+      const data = first.match(/^data: (.+)$/m)?.[1]
+      assert.ok(id && data)
+      return { id, ...JSON.parse(data) }
+    }
+    throw new Error('Event stream ended without a frame')
+  }
+  return { call, firstEvent }
 }
 try {
   assert.equal((await (await request('/health')).json()).ready, true)
   assert.equal((await request('/')).status, 200)
   assert.equal((await request('/mcp', {})).status, 401)
   assert.equal((await request('/api/eval/token', {}, 'https://untrusted.invalid')).status, 403)
-  const a = await user()
-  const b = await user()
+  const { call:a, firstEvent } = await user()
+  const { call:b, firstEvent:otherEvent } = await user()
   await a('add_to_cart', { dish_id:'D0010' }, 'ALLERGEN_CONFLICT')
   await a('add_to_cart', { dish_id:'D0301' }, 'CLOSED')
   assert.equal((await a('view_cart')).total, 0)
@@ -65,7 +86,23 @@ try {
   await b('track_order', receipt, 'NOT_FOUND')
   assert.equal((await a('track_order', receipt)).total, dish.price)
   assert.equal((await a('cancel_order', receipt)).status, 'CANCELLED')
-  console.log(url.origin, 'PASS • readiness, auth, origin, eight MCP schemas, diet, allergens, closure, isolation, checkout, replay and cancellation')
+  const initial = await firstEvent()
+  assert.ok(initial?.order_id === order.order_id && initial.status === 'PLACED')
+  const next = await firstEvent(initial.id)
+  assert.ok(next?.order_id === order.order_id && next.status !== 'PLACED')
+  assert.ok(await otherEvent() === null)
+
+  const { call:large } = await user('Pune',3000)
+  await large('add_to_cart', { dish_id:'D0407', quantity:10 })
+  const quote = await large('preview_order')
+  assert.equal(quote.cart.total,2860)
+  const extra = await large('place_order', { confirmation_id:quote.confirmation_id })
+  assert.equal(extra.status,'NEEDS_SECOND_CONFIRMATION')
+  await large('track_order', { preview_ref:quote.preview_ref }, 'NO_RECEIPT_YET')
+  const placed = await large('place_order', { confirmation_id:extra.approval.confirmation_id })
+  assert.equal(placed.order.total,2860)
+  assert.equal((await large('cancel_order', { order_id:placed.order.order_id })).status,'CANCELLED')
+  console.log(url.origin, 'PASS • readiness, auth, origin, eight MCP schemas, diet, allergens, closure, isolation, checkout, replay, cancellation, SSE reconnect and double approval')
 } finally {
   await Promise.allSettled(clients.map(client => client.close()))
 }

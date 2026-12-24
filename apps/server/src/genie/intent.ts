@@ -66,11 +66,14 @@ export function interpret(source: string, user: Profile) {
   const { cleaned, excluded, unknown } = exclusions(text)
   if (excluded.length) rules.exclude_allergens = excluded
   const shop = text.match(/\bfrom\s+([a-z][a-z &'-]*?\s+\d+)\b/)?.[1]
-  const name = names.filter(n => new RegExp(`\\b${n}s?\\b`).test(cleaned)).sort((a,b)=>b.length-a.length)[0]
-  const cuisine = categories.find(n => text.includes(n))
-  const query = shop ?? (name === 'veg biryani' ? 'veg dum biryani' : name)
+  const request = shop ? cleaned.replace(shop,'') : cleaned
+  const name = names.filter(n => new RegExp(`\\b${n}s?\\b`).test(request)).sort((a,b)=>b.length-a.length)[0]
+  const cuisine = categories.find(n => request.includes(n))
+  const dish = name === 'veg biryani' ? 'veg dum biryani' : name
+  const query = shop ?? dish
   const blocked = [...user.allergens, ...excluded]
   let refusal = ''
+  if (!shop && /\bfrom\s+[a-z]/.test(text)) refusal = 'I need the full restaurant name and number to check that location.'
   if (/\b(vegan|kosher|halal)\b/.test(text)) refusal = "I can't verify that dietary requirement from this menu."
   if (unknown)
     refusal = 'I can’t reliably verify that exclusion. Which ingredient should I check?'
@@ -80,5 +83,5 @@ export function interpret(source: string, user: Profile) {
   if (rules.max_total !== undefined && rules.max_total <= 0) refusal = 'That budget leaves no room for a dish.'
   if (quantity < 1 || quantity > 1000) refusal = 'Please choose a quantity between 1 and 1,000.'
   const clear = !!(query || cuisine || rules.diet || rules.min_spice || rules.max_spice !== undefined || /meal|lunch|dinner|breakfast|surprise me|recommend|kuch/.test(text))
-  return { text, rules, quantity, explicitQuantity: !!qty, query, cuisine, clear, refusal, shop }
+  return { text, rules, quantity, explicitQuantity: !!qty, query, dish, cuisine, clear, refusal, shop }
 }

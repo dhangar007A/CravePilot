@@ -401,6 +401,18 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.equal((await chat(user,'Track my order')).order?.status,'PLACED')
   })
 
+  await t.test('a named restaurant cannot silently replace a requested dish with its top pick', async () => {
+    const user = await token()
+    for (const phrase of ['order paneer from Chaat Hub 1', 'order idli from Unknown Kitchen', 'order dosa from Chaat Hub 1 under ₹50']) {
+      const result = await chat(user,phrase)
+      assert.equal(result.kind,'refusal',result.text)
+      assert.equal(result.cart?.total,0)
+    }
+    const result = await chat(user,'order idli from Chaat Hub 1')
+    assert.equal(result.card?.cart.restaurant_id,'R001')
+    assert.match(result.card?.cart.lines[0]?.name ?? '',/Idli/)
+  })
+
   await t.test('a missing venue offers a verified alternative without mutating the cart', async () => {
     const user = await token()
     const reply = await chat(user,'order from Imaginary Cafe 987, whatever they recommend')

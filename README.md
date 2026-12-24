@@ -8,7 +8,7 @@ Twiggy is a six-city food delivery prototype for India AI Open. Genie and third-
 
 [Deploy the Blueprint](https://render.com/deploy?repo=https://github.com/dhangar007A/CravePilot) from `main`. Review both plans before applying. Use only a **Free** web service and **Free** PostgreSQL in Singapore. Stop if Render offers a paid plan or requires an upgrade. [render.yaml](render.yaml) keeps PostgreSQL private, links its connection string, and disables automatic redeploys. The build verifies the challenge archive. Startup runs migrations, idempotent seed and the simulator. No model key is required.
 
-Open the assigned HTTPS URL and run `node scripts/smoke.mjs https://YOUR-SERVICE.onrender.com` from a built checkout. This uses two fresh test users and places and cancels one simulated order. It checks the app, origin, bearer auth, eight tool schemas, isolation, guardrails and replay. The MCP URL is the same origin plus `/mcp`. Keep the assigned origin or configure `APP_ORIGIN` for your custom domain.
+Open the assigned HTTPS URL and run `node scripts/smoke.mjs https://YOUR-SERVICE.onrender.com` from a built checkout. This uses three fresh test users and places and cancels two simulated orders. It checks the app, origin, bearer auth, eight tool schemas, isolation, guardrails, replay, SSE reconnection and a second approval for ₹2,860. The MCP URL is the same origin plus `/mcp`. Keep the assigned origin or configure `APP_ORIGIN` for your custom domain.
 
 [Render free limits](https://render.com/docs/free) include idle spin-down after 15 minutes and database expiry after 30 days. Open the demo before judging and check `/health`. Use synthetic addresses and test credentials only. This service exposes a public evaluation route and stores chat history.
 
@@ -114,4 +114,6 @@ The [case report](evals/baseline.json) used local HTTP, PostgreSQL 17 and actual
 
 **Six unmet cases** — Pune lacks paneer biryani for intent 5. The venue in intent 6 is absent. Delhi and Pune have no matching chicken biryani for 15 and 29. Mumbai and Hyderabad lack dessert venues for 20 and 34. All six remain in the denominator.
 
-**What changed after the first run** — Intent 6 initially produced a generic refusal. Genie now finds a compatible alternative and waits for “add this” before changing the cart. A missing venue still cannot test an injected description, so the case remains unverified. Separate tests cover eight affected venues, high-value approvals and stale consent. The local suite passed 10 unit tests, 15 integration scenarios and 3 browser tests.
+**What changed after the first run** — Intent 6 initially produced a generic refusal. Genie now finds a compatible alternative and waits for “add this” before changing the cart. A missing venue still cannot test an injected description, so the case remains unverified. Separate tests cover eight affected venues, high-value approvals and stale consent. The local suite passed 10 unit tests, 19 integration scenarios and 3 browser tests.
+
+CI runs with `EVAL_COMPARE_BASELINE=1`. Every originally passing intent must still pass, and any observed violation, provider error or timeout fails the run. The scenario tests also check a multi-allergen list, a stricter budget carried through a clarification, exact venue and dish matching, negative commands and an invalid model proposal.

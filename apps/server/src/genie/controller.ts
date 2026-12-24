@@ -166,14 +166,23 @@ export function controller() {
         const { max_total: _cap, ...filters } = tighten(cart.constraints, rules)
         const searchArgs = { ...filters, query, cuisine: intent.cuisine, max_price, limit: 20 }
         const search = await call('search_restaurants', searchArgs)
-        const match = search.restaurants.find(r => !cart.restaurant_id || r.restaurant.id === cart.restaurant_id)
-        const item = match?.dishes[0]
+        const match = search.restaurants.find(r => (!cart.restaurant_id || r.restaurant.id === cart.restaurant_id)
+          && (!intent.shop || r.restaurant.name.toLowerCase() === intent.shop))
+        let item = match?.dishes[0]
+        if (match && intent.shop && intent.dish) {
+          // Search returns only three picks per venue. A named dish can be further down the menu.
+          const menu = await call('get_menu', { restaurant_id:match.restaurant.id })
+          const dish = intent.dish
+          item = menu.dishes.find(d => d.name.toLowerCase().includes(dish) && d.price <= max_price
+            && !blocked(profile,filters,d,d.eta_minutes))
+          if (!item) return finish('refusal', `I can’t find a compatible ${dish} at ${match.restaurant.name}. Should I check another restaurant?`)
+        }
         if (!item || !match) {
           const why = intent.shop ? 'I couldn’t verify that restaurant.' : `No compatible ${query ?? intent.cuisine ?? 'dish'} fits the current limits.`
           // A missing venue or dish never authorizes a silent substitution.
           if (intent.shop || query?.includes(' ')) {
             const alternative = await call('search_restaurants', {
-              ...searchArgs, query: intent.shop ? undefined : query?.split(' ')[0],
+              ...searchArgs, query: intent.shop ? intent.dish : query?.split(' ')[0],
             })
             const other = alternative.restaurants.find(r => !cart.restaurant_id || r.restaurant.id === cart.restaurant_id)
             const pick = other?.dishes[0]
