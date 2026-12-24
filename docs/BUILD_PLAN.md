@@ -24,6 +24,8 @@ The [official deadline](https://acciojob.com/aiopen/rules) is **26 December 2026
 
 ## 25 December · Verify and submit
 
+- [x] **Checkout review, 24 December.** Reviewed desktop and 360 px mobile layouts and verified six local Chrome flows via `npm run test:e2e`, including a refreshed high-value preview and a declined second approval. The participant handles final review and submission personally.
+
 - [x] **Additional safety checks, 24 December.** Reproduced a dropped peanut exclusion and an unexpected preview for an unsupported allergy list. Fixed the parser and verified persisted cart limits. `npm run typecheck`, `npm test` (10), `npm run test:integration` (27 results), dataset verification and the isolated 40-case rerun passed baseline comparison (34 successful, zero detected violations, no model attempts).
 
 - [x] **8. Reliability.** [Public 1cc198b results](../evals/safety-dec24.json) retain all 40 cases including six misses. `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` passed on 24 December, including menu projection checks for all eight injection fixtures, chat exclusions, stale consent, concurrent placement, isolation and SSE resume.
@@ -52,4 +54,4 @@ After local setup, run `npm run typecheck`, `npm test`, `npm run test:integratio
 
 ## Next implementation assignment
 
-> Follow AGENTS.md. Rehearse the walkthrough and check public links again before submission. Keep paid provider calls disabled unless explicitly authorized.
+> Follow AGENTS.md. Verify the public release, keep paid calls disabled and leave all final review and submission actions to the participant.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUp, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock3, History, Leaf,
@@ -11,6 +11,7 @@ import './style.css'
 import type { Card, Message, Reply, Turn } from '../../../packages/contracts/src/chat'
 import type { Cart, Profile } from '../../../packages/contracts/src/index'
 import { mealAt } from '../../../packages/contracts/src/index'
+import { tighten } from '../../../packages/commerce/src/policy'
 import { api, stream } from './api'
 import { Account, Dialog, dietNames } from './account'
 import { Bag, Genie } from './art'
@@ -57,7 +58,20 @@ function Welcome({send}: { send: Send }) {
   </section>
 }
 
-function Approval({ card, send, active }: { card: Card, send: Send, active:boolean }) {
+function OrderLimits({cart,profile}:{cart:Cart,profile:Profile}) {
+  const rules = tighten({ diet:profile.diet, exclude_allergens:profile.allergens }, cart.constraints)
+  const excluded = rules.exclude_allergens?.map(statusLabel).join(', ')
+  return <div className="limits" aria-label="Order limits">
+    <span><Leaf/>{dietNames[rules.diet ?? profile.diet]}</span>
+    {excluded && <span><ShieldCheck/>Excludes {excluded}</span>}
+    <span><BadgeIndianRupee/>Up to ₹{cart.effective_budget}</span>
+    {rules.max_eta_minutes && <span><Clock3/>Within {rules.max_eta_minutes} min</span>}
+    {rules.min_spice !== undefined && <span><Flame/>Spice ≥ {rules.min_spice}/5</span>}
+    {rules.max_spice !== undefined && <span><Flame/>Spice ≤ {rules.max_spice}/5</span>}
+  </div>
+}
+
+function Approval({ card, send, active, profile }: { card: Card, send: Send, active:boolean, profile:Profile }) {
   const [expired, expire] = useState(Date.parse(card.expires) <= Date.now())
   useEffect(()=>{
     const timer = setTimeout(()=>expire(true), Math.max(0,Date.parse(card.expires)-Date.now()))
@@ -67,7 +81,11 @@ function Approval({ card, send, active }: { card: Card, send: Send, active:boole
     <div className="row"><strong>{card.restaurant}</strong><small><Clock3 size={14}/> {card.cart.eta_minutes} min</small></div>
     {card.cart.lines.map(l=><div key={l.dish_id} className="row"><span>{l.quantity} × {l.name}</span><b>₹{l.subtotal}</b></div>)}
     <div className="row total"><span>Order total</span>₹{card.cart.total}</div>
-    <small><MapPin size={14}/>{card.destination}</small>
+    {active && !expired && <OrderLimits cart={card.cart} profile={profile}/>}
+    <small><MapPin size={14}/>{active && profile.address===profile.city+' centre' ? profile.address : card.destination}</small>
+    {active && !expired && card.cart.total>2000 && <div className="approvalStep">
+      <ShieldCheck size={17}/>{card.extra?'Step 2 of 2 · Final approval':'Step 1 of 2 · Review total'}
+    </div>}
     {active && (expired ? <button className="link" onClick={()=>send('Review cart')}>Preview expired · Review again</button>
       : <div className="actions"><button className="primary" onClick={()=>send('Yes')}><Check size={17}/>{card.extra?'Confirm again':card.cart.total > 2000?'Confirm total':'Place order'} · ₹{card.cart.total}</button>
       <button className="secondary" onClick={()=>send('No')}>No thanks</button></div>)}
@@ -94,13 +112,14 @@ function CartPanel({cart, send, busy, edit, profile, close, refresh}:{
         </div></div>
       </div>)}
       <div className="row total"><span>Total</span>₹{cart.total}</div>
-      <div className="row"><small><Clock3 size={14}/>{cart.eta_minutes} min</small><small>Limit ₹{cart.effective_budget}</small></div>
+      <div className="row"><small><Clock3 size={14}/>{cart.eta_minutes} min</small><small>₹{Math.max(0,cart.effective_budget-cart.total)} left in budget</small></div>
+      <OrderLimits cart={cart} profile={profile}/>
       {cart.warnings.map(w=><p key={w} role="alert">{statusLabel(w)}</p>)}
       <button disabled={busy} className="primary" onClick={()=>{close();send('Review cart')}}>Review order <ArrowUpRight size={17}/></button>
       <Invite revision={cart.revision} busy={busy} refresh={refresh}/>
       </section>}
     <section className="prefs">
-      <div className="row"><b><SlidersHorizontal size={17}/>Preferences</b><button onClick={edit} aria-label="Edit preferences"><Pencil size={14}/> Edit</button></div>
+      <div className="row"><b><SlidersHorizontal size={17}/>Saved preferences</b><button onClick={edit} aria-label="Edit preferences"><Pencil size={14}/> Edit</button></div>
       <div className="pref"><Leaf size={17}/>Diet<span>{dietNames[profile.diet]}</span></div>
       <div className="pref"><ShieldCheck size={17}/>Allergies<span>{profile.allergens.map(a=>a.replace('_',' ')).join(', ') || 'None set'}</span></div>
       <div className="pref"><BadgeIndianRupee size={17}/>Budget<span>₹{profile.budget}</span></div>
@@ -117,7 +136,10 @@ type WindowVoice = typeof window & {SpeechRecognition?:new()=>SpeechInput, webki
 function App() {
   const [profile, setProfile] = useState<Profile>()
   const [email,setEmail] = useState<string|null>(null)
-  const [cart, setCart] = useState<Cart>()
+  const [cart, replaceCart] = useState<Cart>()
+  const setCart = useCallback((next:Cart)=>{
+    replaceCart(old=>old && old.revision>next.revision ? old : next)
+  },[])
   const [messages, setMessages] = useState<Message[]>([])
   const invite = location.hash.match(/^#join=([\w-]{43})$/)?.[1]
   const [dialog, modal] = useState(invite?'join':'')
@@ -145,7 +167,7 @@ function App() {
       const {revision:_, ...fields} = p
       setEmail(account.email)
       setProfile(fields)
-      setCart(chat.cart)
+      replaceCart(chat.cart)
       setMessages(chat.history)
     } catch(err) { guard(err) }
   }
@@ -209,7 +231,8 @@ function App() {
     rec.start()
     listen(rec)
   }
-  if(!profile || !cart) return <div className="loading"><Genie/>{error || 'Opening Genie…'}</div>
+  if(!profile || !cart) return <div className="loading" role="status"><Genie/>{error || 'Opening Genie…'}
+    {error && <button className="primary" onClick={()=>{warn('');void load()}}>Try again</button>}</div>
   const preferences = ()=>modal('preferences')
   return <>
     <header><div className="bar">
@@ -218,7 +241,7 @@ function App() {
       <button className="location" onClick={preferences}><MapPin size={17}/>{profile.city}<ChevronDown size={15}/></button>
       <div className="spacer"/>
       <button className="orderButton" onClick={async()=>{try{orders(await api('orders'));modal('orders')}catch(err){guard(err)}}} aria-label="Order history"><History size={19}/><span>Orders</span></button>
-      <button className="mobile icon" onClick={()=>modal('cart')} aria-label="View cart"><ShoppingBag size={20}/>{count || ''}</button>
+      {!count && <button className="mobile icon" onClick={()=>modal('cart')} aria-label="View cart"><ShoppingBag size={20}/></button>}
       <button className="profile" aria-label={email?'Account':'Sign in'} onClick={()=>modal(email?'preferences':'login')}>{email ? email.charAt(0).toUpperCase() : <UserRound size={19}/>}<span>{email?'Account':'Sign in'}</span></button>
     </div></header>
     <main>
@@ -242,7 +265,9 @@ function App() {
               <p aria-live={current?'polite':'off'}>{current && busy && live ? live : r.text}</p>
               {current && !busy && r.suggestedRevision===cart.revision &&
                 <button className="primary" onClick={()=>send('Add this')}><Plus size={16}/>Add this</button>}
-              {r.card&&<Approval card={r.card} send={send} active={current && !busy && cart.revision===r.card.cart.revision}/>}
+              {r.card&&<Approval card={r.card} send={send} profile={profile} active={current && !busy && cart.revision===r.card.cart.revision}/>}
+              {current && !busy && r.card && cart.revision!==r.card.cart.revision &&
+                <div className="changed" role="status">{count ? <>Your cart changed. <button className="link" onClick={()=>send('Review cart')}>Review new total · ₹{cart.total}</button></> : 'Your cart is now empty.'}</div>}
               {order && orderState && <div className="tracking" role="status"><Clock3 size={17}/><b>{statusLabel(orderState)}</b>
                 {current && ['PLACED','ACCEPTED'].includes(orderState)&&<button className="link" onClick={()=>send('Cancel my order')}>Cancel order</button>}</div>}
             </div></div></article>
@@ -251,13 +276,16 @@ function App() {
         </div>}
         </div>
         <footer>
+          {count>0 && <button className="mobile basketBar" onClick={()=>modal('cart')} aria-label="View cart">
+            <ShoppingBag size={16}/>View cart · {count} {count===1?'item':'items'}<strong>₹{cart.total}</strong><ArrowUpRight size={16}/>
+          </button>}
           {error && <div className="notice" role="alert">{error}<button onClick={()=>warn('')} aria-label="Dismiss"><X size={15}/></button></div>}
           <form className="composer" onSubmit={e=>{e.preventDefault();void send(text)}}>
-            <input ref={input} aria-label="Message Genie" maxLength={1000} placeholder={mic?'Listening…':'Ask Genie for a dish, cuisine or craving…'} value={text} onChange={e=>write(e.target.value)}/>
+            <input ref={input} aria-label="Message Genie" maxLength={1000} placeholder={mic?'Listening…':'Ask Genie for a meal…'} value={text} onChange={e=>write(e.target.value)}/>
             <button type="button" className="icon" aria-label={mic?'Stop listening':'Voice input'} onClick={record}>{mic?<Square fill="currentColor"/>:<Mic/>}</button>
             <button className="send" aria-label="Send message" disabled={busy || !text.trim()}><ArrowUp size={22}/></button>
           </form>
-          <small>Genie can make mistakes. Check your order before confirming.</small>
+          <small>Simulated orders · Check your details before confirming.</small>
         </footer>
       </section>
       <div className={'side '+(dialog==='cart'?'open':'')} onClick={e=>{if(e.target===e.currentTarget)modal('')}}>

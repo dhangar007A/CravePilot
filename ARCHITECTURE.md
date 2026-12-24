@@ -53,6 +53,10 @@ For example, in the supplied Bengaluru dataset, one D2114 at ₹272 meets the sp
 
 The local parser binds each numeric limit to its unit before comparing bounds. It takes the lowest price and shortest ETA separately. Strict upper bounds drop one rupee or one minute because catalogue values are integers. Coordinated allergen lists can have a shared prefix or suffix, as in “no peanuts, dairy, and eggs” and “peanut and dairy free”. A recognized allergy declaration with an unsupported ingredient stops before a cart edit. These patterns cover a limited vocabulary. Stored profile rules apply independently in commerce.
 
+### Checkout display
+
+The cart and current approval combine profile exclusions with the cart constraints using the shared `tighten` function. They display the server’s effective budget. Older cart revisions arriving from focus refresh, group polling or a chat stream cannot replace a newer revision in the current session. A changed revision removes the previous approval action and offers a new review. Commerce verifies each submission independently.
+
 ## Recommendation ranking
 
 The optional `search_restaurants.preference` changes ranking before the top three dishes per venue are selected. The authenticated owner is supplied by commerce. The database query counts each exact dish once per delivered order in the last 30 deliveries. It excludes cancelled and in-progress orders and does not use chat transcripts. `usual` ranks eligible repeats by frequency and then recency. `last` restricts the search to one delivered order. Both use current prices and delivery estimates. A repeated dish is offered as one serving by default, never a duplicate checkout.

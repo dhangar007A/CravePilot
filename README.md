@@ -93,12 +93,14 @@ The seed imports the restaurant and dish JSON in one transaction. Repeating it r
 
 ### Try Genie
 
+The cart and active preview show the current order’s limits separately from saved preferences. Try “Something spicy under ₹300 within 30 minutes, no peanuts”. Look for **Up to ₹299**, **Within 30 min** and **Excludes peanut**. Open the trace to inspect tool names. On a phone the cart button above the message box shows the current total. To leave the cart intact without placing an order, choose **No thanks**.
+
 Open [Genie](http://127.0.0.1:3000/) in Chrome. The first visit creates a guest session for a Bengaluru vegetarian with a ₹500 budget. Edit preferences before ordering. Guest carts and account carts are separate. Adjust the map coordinates when changing the delivery address.
 
 1. Ask “Something spicy under ₹300 in 30 minutes, no peanuts”. Expand the tool trace.
 2. Say “make it two”. The cap applies to the entire cart. If an edit fails, select **Review order** for a fresh preview.
 3. Choose **Place order** or type “yes” in a separate turn. Watch status updates in chat and cancel before preparation starts.
-4. To test extra approval, start with an empty Pune cart, set a ₹10,000 budget and request “10 kadai paneer”. The second approval must reference the new card.
+4. To test extra approval, start with an empty Pune cart, set a ₹10,000 budget and request “Order 10 kadai paneer from Masala Kitchen 17”. Choose **Confirm total** once, refresh at **Step 2 of 2** and choose **No thanks**. Check order history to verify no purchase was made.
 
 The microphone fills the text box for review. The speaker reads replies aloud. Support varies by browser and speech services may send audio to their provider. Typed Hinglish commands include “do kar do”, “haan” and “nahi”. [Image provenance and prompt](docs/ASSETS.md).
 

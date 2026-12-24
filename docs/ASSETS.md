@@ -1,5 +1,7 @@
 # Genie visual assets
 
+The app preloads a [WebP copy](../apps/web/public/menu.webp) of the original contact sheet, encoded at the original dimensions using Chrome’s WebP encoder at 0.84 quality. The welcome cards share one 413,982-byte download instead of loading the 3,220,293-byte PNG.
+
 [Menu photographs](../apps/web/public/menu.png) were generated with the built-in imagegen tool as one contact sheet. The prompt is recorded below. CSS shows one quadrant per suggestion. These are illustrative images. Restaurant names, price, availability and ingredients come from the catalogue. The Genie and shopping bag illustrations are original inline SVG in [art.tsx](../apps/web/src/art.tsx).
 
 ## Image prompt
