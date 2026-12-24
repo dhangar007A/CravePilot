@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createApp } from '../src/app.js'
 import { planOpenAI } from '../src/genie/openai.js'
+import { budgetedPlan } from '../src/genie/budget.js'
 import { digest, migrate, seed } from '../../../packages/commerce/src/db.js'
 import { tick } from '../../../packages/commerce/src/orders.js'
 import { inputs, outputs, statuses, type Tool } from '../../../packages/contracts/src/index.js'
@@ -68,7 +69,7 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
   }
 
   await t.test('fresh migration, stable source IDs and idempotent seeding', async () => {
-    assert.deepEqual(await migrate(pool), ['001_commerce.sql', '002_genie.sql'])
+    assert.deepEqual(await migrate(pool), ['001_commerce.sql', '002_genie.sql','003_ai_budget.sql'])
     assert.deepEqual(await migrate(pool), [])
     assert.deepEqual(await seed(pool), { restaurants: 120, dishes: 3000, closed: 9 })
     assert.equal((await pool.query('SELECT count(*)::int n FROM dishes WHERE spice_level=0')).rows[0].n, 430)
@@ -322,6 +323,67 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.equal(two.card?.cart.lines[0]?.quantity,2, two.text)
     assert.equal(two.card?.cart.effective_budget,700)
     assert.deepEqual(two.card?.cart.constraints.exclude_allergens,['dairy','peanut'])
+  })
+
+  await t.test('shared OpenAI limits, duplicate turns, rollover and offline cart safety', async () => {
+    const saved = {...process.env}
+    const request = async () => {
+      const user = await token()
+      const id = randomUUID()
+      await chat(user,'view cart',undefined,id)
+      const owner = (await pool.query('SELECT owner_id FROM chat_turns WHERE turn_id=$1',[id])).rows[0].owner_id
+      return {user,id,owner}
+    }
+    const [a,b] = await Promise.all([request(),request()])
+    let calls = 0
+    const outage = async () => { calls++; return new Response(null,{status:503}) }
+    const attempt = (r:typeof a) => budgetedPlan(pool,r.owner,r.id,'dosa',outage)
+    try {
+      Object.assign(process.env,{GENIE_MODEL:'gpt-4.1-mini',GENIE_CHAT_URL:'https://api.openai.com/v1/chat/completions',
+        GENIE_DAILY_CENTS:'1',GENIE_TOTAL_CENTS:'2',GENIE_USER_DAILY_CALLS:'1',GENIE_MAX_CALLS:'100'})
+      assert.equal((await attempt(a))?.usage.outcome,'failed')
+      assert.equal(await attempt(a),null)
+      const id = randomUUID()
+      await chat(a.user,'view cart',undefined,id)
+      assert.equal(await attempt({...a,id}),null)
+      assert.equal(calls,1)
+      assert.equal((await attempt(b))?.usage.outcome,'failed')
+      process.env.GENIE_USER_DAILY_CALLS='10'
+      const race = await Promise.all([attempt({...a,id}),attempt(await request())])
+      assert.equal(race.filter(Boolean).length,1)
+      assert.equal(calls,3)
+      assert.equal(await attempt(await request()),null)
+      await pool.query('UPDATE ai_usage SET day_ist=day_ist-1')
+      process.env.GENIE_TOTAL_CENTS='1'
+      assert.equal(await attempt(await request()),null)
+      process.env.GENIE_TOTAL_CENTS='2'
+      const c = await request()
+      const reply = await budgetedPlan(pool,c.owner,c.id,'dosa',async () => Response.json({
+        usage:{prompt_tokens:400,completion_tokens:25},choices:[{finish_reason:'tool_calls',
+          message:{tool_calls:[{function:{name:'clarify',arguments:'{}'}}]}}],
+      }))
+      assert.equal(reply?.usage.outcome,'abstained')
+      assert.equal((await pool.query('SELECT micro_usd FROM ai_usage WHERE settled')).rows[0].micro_usd,200)
+      process.env.GENIE_API_KEY='offline-fixture'
+      process.env.GENIE_TOTAL_CENTS='invalid'
+      process.env.GENIE_ROUTING='unmatched'
+      const local = await chat(a.user,'order dosa under 400')
+      assert.equal(local.kind,'preview')
+      assert.equal(local.usage,undefined)
+      process.env.GENIE_ROUTING='full'
+      const offer = await chat(c.user,'order dosa under 400')
+      assert.equal(offer.kind,'status')
+      assert.equal(offer.cart?.total,0)
+      assert.deepEqual(offer.calls.map(x=>x.name),['view_cart','search_restaurants'])
+      const added = await chat(c.user,'add this')
+      assert.equal(added.card?.cart.effective_budget,399)
+      const vague = await chat(c.user,'something nice')
+      assert.equal(vague.kind,'clarify')
+      assert.deepEqual(vague.cart,added.cart)
+    } finally {
+      for (const key of Object.keys(process.env).filter(k=>k.startsWith('GENIE_'))) delete process.env[key]
+      Object.assign(process.env,saved)
+    }
   })
 
   await t.test('OpenAI can select read actions only and must supply one valid proposal', async () => {

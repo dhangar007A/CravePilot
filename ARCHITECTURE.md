@@ -112,6 +112,10 @@ The simulator records the next transition at placement and adds 15 seconds per s
 
 ## Decisions to revisit before deployment
 
-The local Qwen3 0.6B Q8 model initially returned no tool calls on all seven exploratory requests. The loopback adapter now limits responses to a menu vocabulary and checks for a related word or supported Devanagari dish name. OpenAI uses structured function calls, no parallel calls and no automatic retries. The default ceiling is 40 attempts per server process. This resets on restart and is unsuitable as a public spending limit.
+The local Qwen3 0.6B Q8 model initially returned no tool calls on all seven exploratory requests. Its adapter now limits output to a menu vocabulary with a secondary relevance check. Production disables this generic adapter. OpenAI uses strict tools and no parallel calls or retries.
+
+### Spending limits
+
+The default router sends only unmatched requests to OpenAI. Full routing is opt-in. A PostgreSQL transaction takes an advisory lock and checks per-owner attempts, total spend and the Asia/Kolkata calendar day across all users. Each unique owner and turn pair references an existing chat turn. A committed reservation precedes the external call. The network request holds no database lock. A later update records the rounded-up estimate in microdollars. A timeout, crash or missing usage leaves the reservation charged against the limit. The ledger survives deploys and chat clearing, but database replacement resets it. Only GPT-4.1 mini is priced. The adapter bounds the serialized request to 4,600 bytes and output to 180 tokens. Recheck rates and request bounds before changing models.
 
 The Render Blueprint deployed release `2b9404a` on 24 December 2026. One free Singapore web service hosts the SPA, HTTP API, simulator and MCP endpoint at `https://cravepilot-genie-1ib8.onrender.com`. It uses a private free PostgreSQL 17 database in the same region, scheduled to expire on 23 January 2027. Automatic deployment and model calls are disabled. Server restarts discard in-memory confirmation secrets and require fresh previews. Simulated orders and chat state persist in PostgreSQL. The public SDK test verified authenticated discovery, checkout, cancellation and SSE reconnection.

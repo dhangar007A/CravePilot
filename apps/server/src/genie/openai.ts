@@ -28,7 +28,7 @@ export function configuredOpenAI() {
   return process.env.GENIE_CHAT_URL === endpoint && !!process.env.GENIE_MODEL && !!process.env.GENIE_API_KEY
 }
 
-// A finite per-process ceiling for opt-in evaluation runs. Reserve before sending, including failed calls.
+// Optional secondary ceiling for a single process, including opt-in evaluation runs.
 let attempts = 0
 export async function planOpenAI(message:string, transport:typeof fetch = fetch): Promise<Plan> {
   const model = process.env.GENIE_MODEL!
@@ -41,7 +41,7 @@ export async function planOpenAI(message:string, transport:typeof fetch = fetch)
       {role:'user',content:message},
     ],
   })
-  const limit = Number(process.env.GENIE_MAX_CALLS ?? 40)
+  const limit = Number(process.env.GENIE_MAX_CALLS ?? Number.MAX_SAFE_INTEGER)
   if (!Number.isSafeInteger(limit) || attempts >= limit || Buffer.byteLength(body)>4600) return {usage}
   attempts++
   try {

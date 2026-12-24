@@ -16,7 +16,7 @@ function port(req: Request) {
 
 export function genie(app: Express, pool: Pool) {
   const bridge = createBridge()
-  const respond = controller()
+  const respond = controller(pool)
   app.get('/api/chat', async (req, res) => {
     const { owner } = await authenticate(pool, req)
     const history = await pool.query(`SELECT message,result FROM chat_turns WHERE owner_id=$1 AND result IS NOT NULL
@@ -63,7 +63,7 @@ export function genie(app: Express, pool: Pool) {
     }
     const ctx = { nextCard: randomUUID(), replyTo: body.reply_to_card_id }
     const result: Reply = await bridge.withClient(port(req), owner, ctx, emit,
-      call => respond(call, emit, session.state, body, session.profile, ctx.nextCard))
+      call => respond(call, emit, session.state, body, session.profile, ctx.nextCard, owner))
       .catch(() => ({ text: 'I couldn’t connect to the ordering service. Please try again.', calls, kind: 'error' as const }))
     result.calls = calls
     await transaction(pool, async db => {

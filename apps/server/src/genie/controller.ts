@@ -2,7 +2,9 @@ import type { Cart, Profile, Input, Constraints } from '../../../../packages/con
 import type { Card, Order, Reply, Turn } from '../../../../packages/contracts/src/chat.js'
 import { interpret } from './intent.js'
 import { modelSearch } from './model.js'
-import { configuredOpenAI, planOpenAI } from './openai.js'
+import type { Pool } from 'pg'
+import { configuredOpenAI } from './openai.js'
+import { budgetedPlan } from './budget.js'
 import { type Call, type Emit, ToolError } from './client.js'
 import { blocked, CommerceError, tighten } from '../../../../packages/commerce/src/policy.js'
 
@@ -15,10 +17,10 @@ export type State = {
 const yes = /^(yes|yes please|confirm|confirm order|place it|haan|ha|han|haan ji|h[āa]n ji)[.! ]*$/i
 const no = /^(no|no thanks|decline|nahi|nahin|cancel|never mind|stop)[.! ]*$/i
 
-export function controller() {
+export function controller(pool:Pool) {
   // Only the opaque card reference and quote are persisted. A restart requires a new approval.
   const secrets = new Map<string, string>()
-  return async function respond(call: Call, emit: Emit, state: State, turn: Turn, profile: Profile, nextCard: string): Promise<Reply> {
+  return async function respond(call: Call, emit: Emit, state: State, turn: Turn, profile: Profile, nextCard: string, owner:string): Promise<Reply> {
     const previous = state.pending
     const suggestion = state.suggestion
     const awaiting = state.awaitingDish
@@ -150,10 +152,18 @@ export function controller() {
           if (order.status !== 'CANCELLED') query = order.lines[0]?.name
         }
         let inferred = false
-        if (configuredOpenAI() && !intent.shop && query === intent.query) {
-          const plan = await planOpenAI(message)
-          result.usage = plan.usage
-          switch (plan.usage.outcome) {
+        const usePlanner = process.env.GENIE_ROUTING === 'full' || (!intent.clear && !query)
+        if (configuredOpenAI() && usePlanner && !intent.shop && query === intent.query) {
+          const plan = await budgetedPlan(pool,owner,turn.turn_id,message)
+          if (plan) result.usage = plan.usage
+          if (!plan || plan.usage.outcome === 'failed') {
+            if (!intent.clear) {
+              state.awaitingDish = {quantity,constraints:rules}
+              return finish('clarify','AI is unavailable. Your cart is unchanged. What dish or cuisine would you like?')
+            }
+            inferred = true
+            intro = 'AI is unavailable. I checked the menu directly. '
+          } else switch (plan.usage.outcome) {
             case 'view_cart':
               return finish('status',cart.lines.length ? 'Your cart total is ₹' + cart.total + '.' : 'Your cart is empty.')
             case 'track_order': {
@@ -176,9 +186,7 @@ export function controller() {
               return finish('clarify','Which dish or cuisine would you like?')
             default:
               state.awaitingDish = {quantity,constraints:rules}
-              return finish('clarify',plan.usage.outcome === 'failed'
-                ? 'I couldn’t reach a reliable decision. Your cart is unchanged. Which dish should I try?'
-                : 'What dish or cuisine are you in the mood for?')
+              return finish('clarify','What dish or cuisine are you in the mood for?')
           }
         } else if (!intent.clear && !query) {
           const proposal = await modelSearch(message)
@@ -226,7 +234,7 @@ export function controller() {
         }
         if (inferred || /\b(show me|suggest|recommend|find me|options|browse)\b/.test(text)) {
           state.suggestion = { dish:item.id, quantity, constraints:rules, revision:cart.revision }
-          return finish('status', `Try ${quantity} × ${item.name} from ${match.restaurant.name} for ₹${quantity * item.price} (${item.eta_minutes} min). Say “add this” to choose it.`)
+          return finish('status', `${intro}Try ${quantity} × ${item.name} from ${match.restaurant.name} for ₹${quantity * item.price} (${item.eta_minutes} min). Say “add this” to choose it.`)
         }
         edit = { dish_id: item.id, quantity, expected_revision: cart.revision, constraints: rules }
         intro = `I found ${item.name} at ${match.restaurant.name}. Spice ${item.spice_level}/5. ${item.allergens.length ? 'Listed allergens include ' + item.allergens.join(', ') + '.' : 'No allergens listed.'} `

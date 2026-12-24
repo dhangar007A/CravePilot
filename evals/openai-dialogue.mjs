@@ -8,6 +8,7 @@ import { connect } from '../dist/packages/commerce/src/db.js'
 if (!configuredOpenAI() || process.env.GENIE_MODEL !== 'gpt-4.1-mini' || process.env.ALLOW_PAID_EVAL !== 'yes')
   throw new Error('Requires the official GPT-4.1 mini configuration and ALLOW_PAID_EVAL=yes')
 process.env.GENIE_MAX_CALLS = '3'
+process.env.GENIE_ROUTING = 'full'
 const pool = connect()
 const app = createApp(pool).listen(0,'127.0.0.1')
 try {

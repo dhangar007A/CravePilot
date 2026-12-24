@@ -43,6 +43,8 @@ function relevant(text: string, query: string) {
 export async function modelSearch(text: string) {
   const { GENIE_MODEL: model, GENIE_API_KEY: key, GENIE_CHAT_URL: endpoint } = process.env
   if (!model || !endpoint) return null
+  // Hosted requests may only use the budgeted OpenAI adapter.
+  if (process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') return null
   const usage: NonNullable<Reply['usage']> = { model, input:null, output:null, local:false, outcome:'failed' }
   try {
     const url = new URL(endpoint)
