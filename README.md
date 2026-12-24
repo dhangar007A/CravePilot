@@ -157,6 +157,9 @@ Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 
 | GPT-4.1 mini, [revised local run](evals/openai-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,347.15 ms / 2,874 ms | $0.0062948 |
 | Render group release, [concurrent checks](evals/group-concurrent.json) | 33/40 | 0 detected | 4.15 | 1,742.78 ms / 3,286 ms | Unknown |
 | Render group release, [isolated rerun](evals/group-isolated.json) | 34/40 | 0 detected | 4.35 | 1,272.13 ms / 2,053 ms | ₹0 API fees |
+| Render recommendations, 24 Dec 2026, [4542dc5](evals/recommendations-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,372.58 ms / 2,279 ms | ₹0 API fees |
+
+[Build 4542dc5](https://github.com/dhangar007A/CravePilot/actions/runs/51586990865) passed CI and all five public Chrome scenarios. Add `--delivery` to the public smoke command to exercise simulated delivery, history isolation and later allergy changes. The [release checklist](docs/RELEASE.md) covers database expiry and walkthrough preparation.
 
 Both group release runs used `a10df30` on 24 December 2026. Case 2 returned a run error during concurrent Chrome and MCP testing. The cause is unknown. It passed in the isolated rerun. Neither run recorded any model calls. All four public Chrome flows passed, including the two-person group checkout, and the [CI build](https://github.com/dhangar007A/CravePilot/actions/runs/51584812945) passed.
 
@@ -166,7 +169,7 @@ To reproduce the public run from the tested release in PowerShell, use a prepare
 
 ```powershell
 $env:EVAL_URL = 'https://cravepilot-genie-1ib8.onrender.com'
-$env:EVAL_BUILD = 'a10df30'
+$env:EVAL_BUILD = '4542dc5'
 node evals/run.mjs
 $env:TEST_URL = $env:EVAL_URL
 npm run test:e2e -- --timeout=60000

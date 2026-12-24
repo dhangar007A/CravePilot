@@ -1,15 +1,33 @@
 # Release and walkthrough checklist
 
-Use this checklist with [the build plan](BUILD_PLAN.md). Target a tested submission by 25 December IST. The brief gives a date without a precise cutoff in this workspace.
+Target 25 December IST for submission. The [official rules](https://acciojob.com/aiopen/rules) give a deadline of **26 December 2026 at 11:59 PM IST**. The participant completes the AI walkthrough after submission.
+
+## Submission draft
+
+[Public repository](https://github.com/dhangar007A/CravePilot) · [Live app](https://cravepilot-genie-1ib8.onrender.com) · [MCP token instructions](../README.md)
+
+```text
+CravePilot lets you order from 120 restaurants across six Indian cities using Genie chat or an authenticated MCP client.
+Both use the same eight tools to enforce diet and allergy restrictions, preview the cart and require a second approval above ₹2,000.
+Friends can share a cart, watch simulated deliveries and get suggestions based on meal time and their own delivered orders.
+```
+
+## Keep the demo available through 31 January
+
+The [rules](https://acciojob.com/aiopen/rules) require a working link through 31 January 2027. On 24 December Render reported that the current [free PostgreSQL instance](https://render.com/docs/free) expires **23 January 2027 at 09:52 IST**. The gap is unresolved.
+
+1. By 15 January, arrange an owner-approved free PostgreSQL instance that lasts through judging. Verify capacity, TLS and the absence of automatic charges. Keep the current service and database intact.
+2. Test against an empty replacement using the migration and seed commands in [render.yaml](../render.yaml). Use a private test environment and synthetic orders. A fresh seed excludes accounts, carts, sessions and history. Get explicit approval for a reset or a protected transfer before switching.
+3. Keep the public URL. Replace the Blueprint database binding with a secret supplied through Render, never a committed URL. Confirm the plan remains free. Repeat `/health`, the SDK delivery test and the five Chrome flows. Restore the prior binding before expiry if validation fails. Check the public link again through 31 January.
 
 ## Repository and deployment
 
-- [ ] Confirm the official unlock timestamp and submission cutoff. Use a new public GitHub repository created after unlock. Verify its creation timestamp and logged-out visibility. Local Git initialization does not satisfy the public repo rule.
+- [x] The official brief unlocked on 21 December. GitHub’s unauthenticated API reported a public repository created on 22 December 2026 at 20:47:35 UTC (23 December at 02:17:35 IST).
 - [ ] Review tracked files and history for credentials, raw user data, private traces and archives. Keep provider keys and database URLs in deployment secrets. Publish a placeholder-only environment example. Obtain the owner's go-ahead for external publication.
 - [ ] Rebuild from a clean checkout and empty database. Fetch the original archive, verify it, run migrations and seed twice. Check all six cities and stable IDs. Run typecheck, lint, tests and production build. Put tested commands in README.
 - [x] Release `9b4111e` passed public HTTPS, origin rejection, rate limit headers, authenticated MCP, streaming chat and SSE cursor checks on 24 December. A synthetic cart created before deployment retained its token, revision and contents after migration. Verified chat clarification, preview and decline without model use.
 - [x] On 24 December 2026, `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com` passed against release `2b9404a` with @modelcontextprotocol/sdk 1.32.3 over Streamable HTTP. Three independent tokens exercised all eight tools. Rejected cross-user access, replay, a closed shop and a peanut dish. Verified event cursor resumption and separate approvals for ₹2,860. Both simulated orders were cancelled.
-- [ ] Run the final evaluation and publish measured aggregates, selected IDs, cost assumptions and limitations. Rerun after behavior changes. Replace proposal language in README and ARCHITECTURE with tested facts.
+- [x] [Release 4542dc5](https://github.com/dhangar007A/CravePilot/actions/runs/51586990865) passed clean CI, five public Chrome flows and the public SDK smoke test with `--delivery`. The [40-case report](../evals/recommendations-dec24.json) records 34 successes and zero detected violations. Repeat after behavior changes.
 - [ ] Verify the web demo in a clean browser on desktop and mobile. Check every submitted link without owner credentials. Confirm final submission with the owner and keep a receipt.
 
 ## Group order demo
@@ -30,6 +48,10 @@ For a manual walkthrough, use a laptop and a phone in separate sessions. Set the
 | 2:35–3:00 | Show one real failed eval and the regression test. | Explain the observed behavior, the fix and measured rerun. |
 
 ## Walkthrough questions
+
+The official walkthrough lasts 15–20 minutes, allows one attempt and requires camera and microphone. Use the short demo above for practice. Explain your own contributions and where coding assistance helped. Review the controller, MCP adapter and commerce transaction in the editor.
+
+For a concrete failure, compare case 1 in the [first GPT run](../evals/openai-first.json) and [revised run](../evals/openai-dec24.json). The first attempt used two calls and recorded no matching order. The revision separated browsing from ordering and dietary terms from literal dish names. Case 1 then passed with eight calls. Overall success rose from 22 to 34 of 40. These were local model experiments. The public deployment uses rules and makes no model calls.
 
 - **Why a server confirmation ID?** Demonstrate the stored owner, quote, validity window and single-use transaction. Show what changes when a cart is edited or two calls race.
 - **When does Genie ask?** Compare an empty conversation with a focused cart line for “make it two”. Explain how hard safety conflicts, ambiguity and insufficient consent produce different responses.

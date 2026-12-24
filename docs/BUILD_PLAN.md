@@ -1,11 +1,11 @@
 # Submission plan
 
-The submission date is **26 December 2026**. Use IST for planning. Verify the official cutoff and timezone before scheduling the final upload. Aim to submit a tested build on 25 December. The boxes track acceptance evidence, not effort.
+The [official deadline](https://acciojob.com/aiopen/rules) is **26 December 2026 at 11:59 PM IST**. Aim to submit a tested build on 25 December.
 
 ## 23 December · Establish the first working order
 
 - [x] **0. Local preparation.** Verify the supplied archive, preserve IDs, identify edge cases and map roles. Evidence from `python scripts/prepare_data.py --check` includes 120 restaurants, 3,000 dishes and 40 intents.
-- [x] **GitHub setup.** Connected [CravePilot](https://github.com/dhangar007A/CravePilot) as `origin` and verified public visibility through GitHub's API. The repository was created on 23 December 2026 at 02:17:35 IST. The official brief unlock time still needs verification.
+- [x] **GitHub setup.** Verified [CravePilot](https://github.com/dhangar007A/CravePilot) through GitHub’s public API. It was created on 23 December 2026 at 02:17:35 IST, after the official 21 December unlock.
 - [x] **Checkout policy.** Created the npm workspace and strict TypeScript build. `npm test` runs 10 unit tests covering checkout, input validation and food safety rules.
 - [x] **1. Foundation.** Shared runtime schemas, environment example, migration runner and transactional seed implemented. PostgreSQL 17.12 tested locally with repeated migration and seed, including preservation of a populated cart. CI workflow extended to use PostgreSQL 17.
 - [x] **2. User and cart.** Signup, login, logout, profile updates, eval tokens and authenticated commerce routes tested with separate users. The spicy Bengaluru search returned D2114 at ₹272 and 19 minutes.
@@ -26,8 +26,8 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 
 - [ ] **8. Reliability.** Rerun failed cases and the complete suite. Exercise stale confirmations, parallel placement, injection, allergen edits, user isolation and streamed reconnects against the deployment. Publish honest aggregate results in README.
 - [x] **9a. Group orders.** `npm run test:integration` passed with 23 results. All four browser scenarios passed on the public Render service at `a10df30`. The group test used a desktop host and a separate 360px mobile participant. It verified cart refresh, renewed approval and link closure after checkout. [CI evidence](https://github.com/dhangar007A/CravePilot/actions/runs/51584812945).
-- [x] **9b. Personalization.** Added **My usual**, **Last delivery**, India-time suggestions and explicit add controls. All 25 server integration results passed. `npm run test:e2e -- --grep "meal suggestions"` verified cold start, refresh, explicit selection and decline in Chrome.
-- [ ] **10. Release.** Follow [the release checklist](RELEASE.md). Test a fresh clone and external MCP client. Verify public visibility and submission links, capture demo evidence, then submit with owner approval. Keep 26 December available for urgent fixes.
+- [x] **9b. Personalization.** Added **My usual**, **Last delivery**, India-time suggestions and explicit add controls. All 25 server integration results passed. Public `4542dc5` passed five Chrome scenarios and `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --delivery`. The [public run](../evals/recommendations-dec24.json) preserved all 40 results, including six misses.
+- [ ] **10. Release.** Clean CI checkout, public repository, deadline, live site and SDK client verified. Rehearse the [walkthrough](RELEASE.md), submit with owner approval and save the receipt. Arrange free database coverage through 31 January before the current instance expires on 23 January.
 
 ## Scorecard
 
@@ -50,4 +50,4 @@ After local setup, run `npm run typecheck`, `npm test`, `npm run test:integratio
 
 ## Next implementation assignment
 
-> Follow AGENTS.md. Check the public release before judging, confirm the official unlock and deadline, and rehearse the walkthrough. Keep paid provider calls disabled unless explicitly authorized.
+> Follow AGENTS.md. Rehearse the walkthrough and check public links again before submission. Keep paid provider calls disabled unless explicitly authorized.

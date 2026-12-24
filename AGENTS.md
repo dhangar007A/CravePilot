@@ -1,6 +1,6 @@
 # Build Twiggy and Genie
 
-Deliver a working food-ordering demo for the India AI Open hackathon by 26 December 2026. Target a submission-ready build on 25 December IST. The cutoff hour is unknown. Read [the build plan](docs/BUILD_PLAN.md) for the next unchecked milestone and [the contract](docs/CONTRACT.md) before changing an interface.
+Deliver a working food-ordering demo for the India AI Open hackathon by 26 December 2026. Target a submission-ready build on 25 December IST. The [official cutoff](https://acciojob.com/aiopen/rules) is 26 December at 11:59 PM IST. Read [the build plan](docs/BUILD_PLAN.md) for the next unchecked milestone and [the contract](docs/CONTRACT.md) before changing an interface.
 
 ## How to work here
 
