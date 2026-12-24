@@ -25,7 +25,8 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 ## 25 December · Verify and submit
 
 - [ ] **8. Reliability.** Rerun failed cases and the complete suite. Exercise stale confirmations, parallel placement, injection, allergen edits, user isolation and streamed reconnects against the deployment. Publish honest aggregate results in README.
-- [ ] **9. Extras if core checks pass.** Prioritize pushed status, prior-order suggestions, Hinglish and time-aware ranking. Add opt-in speech if text ordering is stable. Defer group links unless participant permissions, cart revisions and owner-only checkout have full tests.
+- [x] **9a. Group orders.** `npm run test:integration` passed with 23 results. `npm run test:e2e -- --grep "mobile friend"` verified a host and a separate 360px-wide participant session, cart refresh, fresh approval and link closure after checkout.
+- [ ] **9b. Optional improvements.** Expand preference memory and time-aware recommendations after release checks.
 - [ ] **10. Release.** Follow [the release checklist](RELEASE.md). Test a fresh clone and external MCP client. Verify public visibility and submission links, capture demo evidence, then submit with owner approval. Keep 26 December available for urgent fixes.
 
 ## Scorecard

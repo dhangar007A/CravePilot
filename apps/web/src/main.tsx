@@ -13,6 +13,7 @@ import type { Cart, Profile } from '../../../packages/contracts/src/index'
 import { api, stream } from './api'
 import { Account, Dialog, dietNames } from './account'
 import { Bag, Genie } from './art'
+import { Invite, Join } from './group'
 
 const choices = [
   ['Masala dosa', 'Order a masala dosa'],
@@ -65,7 +66,8 @@ function Approval({ card, send, active }: { card: Card, send: Send, active:boole
   </section>
 }
 
-function CartPanel({cart, send, busy, edit, profile, close}:{
+function CartPanel({cart, send, busy, edit, profile, close, refresh}:{
+  refresh:(c:Cart)=>void
   cart:Cart, send: Send, busy:boolean, edit:()=>void, profile:Profile, close:()=>void
 }) {
   return <aside>
@@ -87,6 +89,7 @@ function CartPanel({cart, send, busy, edit, profile, close}:{
       <div className="row"><small><Clock3 size={14}/>{cart.eta_minutes} min</small><small>Limit ₹{cart.effective_budget}</small></div>
       {cart.warnings.map(w=><p key={w} role="alert">{statusLabel(w)}</p>)}
       <button disabled={busy} className="primary" onClick={()=>{close();send('Review cart')}}>Review order <ArrowUpRight size={17}/></button>
+      <Invite revision={cart.revision} busy={busy} refresh={refresh}/>
       </section>}
     <section className="prefs">
       <div className="row"><b><SlidersHorizontal size={17}/>Preferences</b><button onClick={edit} aria-label="Edit preferences"><Pencil size={14}/> Edit</button></div>
@@ -108,7 +111,8 @@ function App() {
   const [email,setEmail] = useState<string|null>(null)
   const [cart, setCart] = useState<Cart>()
   const [messages, setMessages] = useState<Message[]>([])
-  const [dialog, modal] = useState('')
+  const invite = location.hash.match(/^#join=([\w-]{43})$/)?.[1]
+  const [dialog, modal] = useState(invite?'join':'')
   const [text, write] = useState('')
   const [busy, wait] = useState(false)
   const [live, working] = useState('')
@@ -247,10 +251,13 @@ function App() {
         </footer>
       </section>
       <div className={'side '+(dialog==='cart'?'open':'')} onClick={e=>{if(e.target===e.currentTarget)modal('')}}>
-        <CartPanel cart={cart} send={send} busy={busy} edit={preferences} profile={profile} close={()=>modal('')}/>
+        <CartPanel cart={cart} send={send} busy={busy} edit={preferences} profile={profile} close={()=>modal('')} refresh={setCart}/>
       </div>
     </main>
-    {(dialog==='login' || dialog==='preferences') && <Account email={email} initial={profile} auth={dialog==='login'} close={()=>modal('')} refresh={()=>location.reload()}/>}
+    {invite&&dialog==='join'&&<Join invite={invite} profile={profile} edit={()=>modal('preferences')} close={()=>{
+      window.history.replaceState(null,'',location.pathname);modal('')
+    }}/>}
+    {(dialog==='login' || dialog==='preferences') && <Account email={email} initial={profile} auth={dialog==='login'} close={()=>modal(invite?'join':'')} refresh={()=>location.reload()}/>}
     {dialog==='orders'&&<Dialog title="Order history" close={()=>modal('')}>
       {!history.length?<p>You haven’t placed an order yet.</p>:history.map(o=><div className="history" key={o.order_id}>
         <div className="row"><b>{o.restaurant}</b>₹{o.total}</div>

@@ -20,6 +20,15 @@ $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentTy
 
 On 24 December 2026 the official TypeScript SDK client passed the [public smoke test](scripts/smoke.mjs) on release `2b9404a`. It verified all eight tools, user isolation, rejection of blocked orders, single-use confirmations, double approval at ₹2,860, cancellation and event replay.
 
+## Try a group order
+
+1. Open Genie and choose **Edit preferences** in the cart. For a Bengaluru demo, set the budget to ₹1,500 and ask for “Order idli from Chaat Hub 1”.
+2. Choose **Invite friends → Create group link** in the nonempty cart. Send the link privately or open it in a separate browser profile.
+3. A friend checks their preferences and adds a dish. The host's cart refreshes every four seconds while sharing. Any old approval becomes invalid.
+4. The host can stop sharing, edit quantities and **Review order** before confirming. Checkout closes the link.
+
+Anyone with the link can add eligible items for 30 minutes. The link never grants checkout. Only the host sees the full basket and delivery address. Each contributor's filters apply to their own additions, so check labels before sharing food. See the [group contract](docs/CONTRACT.md).
+
 ## Deploy on Render
 
 [Deploy the Blueprint](https://render.com/deploy?repo=https://github.com/dhangar007A/CravePilot) from `main`. Review both plans before applying. Use only a **Free** web service and **Free** PostgreSQL in Singapore. Stop if Render offers a paid plan or requires an upgrade. [render.yaml](render.yaml) keeps PostgreSQL private, links its connection string, and disables automatic redeploys. The build verifies the challenge archive. Startup runs migrations, idempotent seed and the simulator. No model key is required.

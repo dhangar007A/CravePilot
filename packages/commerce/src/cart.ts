@@ -19,6 +19,7 @@ export async function revoke(db: DB, owner: string) {
 }
 
 export async function clearCart(db: DB, owner: string) {
+  await db.query('DELETE FROM group_invites WHERE owner_id=$1',[owner])
   await db.query('DELETE FROM cart_items WHERE owner_id=$1', [owner])
   await db.query("UPDATE carts SET revision=revision+1,restaurant_id=NULL,constraints='{}' WHERE owner_id=$1", [owner])
 }
@@ -100,6 +101,7 @@ export async function basket(db: DB, user: User, change: Change = {}) {
     }
   }
   if (updated) {
+    if (row.restaurant_id !== cart.restaurant_id) await db.query('DELETE FROM group_invites WHERE owner_id=$1',[owner])
     await revoke(db, owner)
     await db.query('DELETE FROM cart_items WHERE owner_id=$1', [owner])
     await db.query('UPDATE carts SET revision=$2,restaurant_id=$3,constraints=$4 WHERE owner_id=$1',

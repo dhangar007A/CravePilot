@@ -115,6 +115,16 @@ summary{cursor:pointer}
 dialog{border:0;border-radius:22px;width:min(94vw,455px);padding:0;color:inherit;max-height:92dvh}
 dialog::backdrop,.side.open{background:#1b142e55;backdrop-filter:blur(4px)}
 .modal{padding:24px}
+.groupInvite{width:100%;margin-top:10px;border-radius:12px;background:#f2ecff;color:var(--v);padding:12px}
+.groupContent{display:grid;gap:13px;min-width:0}
+.groupContent p{line-height:1.5;color:var(--muted);margin:0}
+.groupSummary{padding:15px;background:#f2ecff;color:var(--v);border-radius:15px}
+.groupContent .primary{margin:0}
+.groupContent small{margin-top:5px}
+.groupContent [role=status]{color:var(--v);font-size:14px}
+.groupContent [role=status]:empty{display:none}
+.groupDish{border-top:1px solid var(--line);padding-top:13px}
+.groupDish button{flex-shrink:0;color:var(--v)}
 .modal>.row{margin-bottom:18px}
 .modal h2{font-size:21px}
 .modal form,label{display:grid;gap:8px;font-size:14px;font-weight:600}

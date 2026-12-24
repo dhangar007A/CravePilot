@@ -69,7 +69,7 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
   }
 
   await t.test('fresh migration, stable source IDs and idempotent seeding', async () => {
-    assert.deepEqual(await migrate(pool), ['001_commerce.sql', '002_genie.sql','003_ai_budget.sql'])
+    assert.deepEqual(await migrate(pool), ['001_commerce.sql', '002_genie.sql','003_ai_budget.sql','004_groups.sql'])
     assert.deepEqual(await migrate(pool), [])
     assert.deepEqual(await seed(pool), { restaurants: 120, dishes: 3000, closed: 9 })
     assert.equal((await pool.query('SELECT count(*)::int n FROM dishes WHERE spice_level=0')).rows[0].n, 430)
@@ -531,6 +531,49 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.equal(accepted.kind,'preview')
     assert.ok(accepted.card && reply.text.includes(accepted.card.restaurant))
     assert.ok(!accepted.order)
+  })
+
+  await t.test('group invites constrain both profiles, serialize additions and never delegate checkout',async ()=>{
+    const host = await token({...info,budget:800})
+    const guest = await token({...info,allergens:['gluten'],diet:'nonveg'})
+    const h = await open(host)
+    const g = await open(guest)
+    const group = (user:string,body:object) => post('/api/group',body,{authorization:'Bearer '+user})
+    const cart = await call(h,'add_to_cart',{dish_id:'D0001'})
+    const issue = async (revision:number) => {
+      const r = await group(host,{action:'start',revision})
+      assert.equal(r.status,200)
+      return (await r.json()).invite as string
+    }
+    const firstLink = await issue(cart.revision)
+    const invite = await issue(cart.revision)
+    assert.equal((await group(guest,{action:'menu',invite:firstLink})).status,404)
+    assert.equal((await post('/api/group',{action:'menu',invite})).status,401)
+    assert.equal((await group(guest,{action:'place_order',invite})).status,400)
+    const menu = await (await group(guest,{action:'menu',invite})).json()
+    assert.deepEqual(Object.keys(menu).sort(),['count','dishes','expires','restaurant','revision'])
+    const add = (dish_id:string,revision=cart.revision)=>group(guest,{action:'add',invite,dish_id,revision})
+    for (const dish of ['D0002','D0003','D0010','D0407']) assert.equal((await add(dish)).status,404)
+    const preview = await call(h,'preview_order')
+    const race = await Promise.all([add('D0005'),add('D0005')])
+    assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+    const updated = await call(h,'view_cart')
+    assert.equal(updated.total,629)
+    assert.equal((await add('D0005',updated.revision)).status,404)
+    assert.equal((await call(g,'view_cart')).total,0)
+    await rejected(h,'place_order',{confirmation_id:preview.confirmation_id},'INVALID_CONFIRMATION')
+    await group(guest,{action:'stop'})
+    assert.equal((await group(guest,{action:'menu',invite})).status,200)
+    await group(host,{action:'stop'})
+    assert.equal((await group(guest,{action:'menu',invite})).status,404)
+    const expired = await issue(updated.revision)
+    await pool.query('UPDATE group_invites SET expires_at=now() WHERE digest=$1',[digest(expired)])
+    assert.equal((await group(guest,{action:'menu',invite:expired})).status,404)
+    const active = await issue(updated.revision)
+    const {confirmation_id} = await call(h,'preview_order')
+    await rejected(g,'place_order',{confirmation_id},'INVALID_CONFIRMATION')
+    assert.equal((await call(h,'place_order',{confirmation_id})).order?.total,629)
+    assert.equal((await group(guest,{action:'menu',invite:active})).status,404)
   })
 
   await t.test('signup, profile, logout, revocation, login and protected profile update', async () => {

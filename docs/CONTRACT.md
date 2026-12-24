@@ -53,6 +53,20 @@ Genie uses one authenticated conversation per owner. External clients use the sa
 - Bind Genie approvals to the authenticated server-side conversation and card through the internal credential context. The MCP arguments for placement remain exactly `{"confirmation_id":"..."}`. Public callers cannot set an approval stage, client identity or Genie context. The external path still requires a valid secret for each stage.
 - Save the owner-scoped `preview_ref` before sending placement. On a transport timeout, use `track_order({"preview_ref":"..."})` to recover the existing order. A missing receipt can mean a transaction is still in progress. Reconcile under the cart lock before replacing a preview. Never treat a timeout as permission to place again. Reject unknown or foreign references identically. The reference grants no write authority.
 
+### Group contributions
+
+Authenticated `POST /api/group` accepts the strict [group request union](../packages/contracts/src/group.ts). These browser actions leave MCP discovery at eight tools.
+
+| Action | Additional fields | Result |
+| --- | --- | --- |
+| `start` | `revision` | Host creates or replaces a 30-minute invitation for a nonempty, valid basket. Returns `invite` and `expires`. |
+| `status` | None | Current host's expiry or null. No token recovery. |
+| `stop` | None | Revokes only the caller's own invitation. Existing items remain. |
+| `menu` | `invite` | A different authenticated user sees eligible dishes, restaurant name, item count, revision and expiry. |
+| `add` | `invite`, `revision`, `dish_id` | Adds one eligible serving and returns the new revision. A 409 requires reading the menu again. |
+
+The link uses a URL fragment. Only share it with intended participants. Each proposed serving must meet the contributor's stored diet, allergies and unit budget. The entire basket must meet the host's restrictions and aggregate budget. Delivery uses the host's address. Other people's dishes may contain ingredients the contributor avoids. Hosts control removal and checkout. Invites end on expiry, revocation, cart emptying, restaurant change or successful checkout.
+
 ### First client smoke test
 
 Use the README token profile. Run `get_menu({"restaurant_id":"R001"})`, then `add_to_cart({"dish_id":"D0010"})` and verify the allergen error with an empty cart. Add `D0001` at ₹343, preview with `{}`, display the quote and wait for approval. Pass the returned ID to `place_order`, track the returned order and try replaying the same confirmation. Verify one order exists. Never paste live IDs into the public report.

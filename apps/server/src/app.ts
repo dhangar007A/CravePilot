@@ -3,6 +3,8 @@ import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import type { Pool } from 'pg'
 import { authenticate, identity } from './auth.js'
+import { group } from '../../../packages/commerce/src/groups.js'
+import { groupRequest } from '../../../packages/contracts/src/group.js'
 import { genie } from './genie/routes.js'
 import { handleMcp } from './mcp/adapter.js'
 import { commerce } from '../../../packages/commerce/src/service.js'
@@ -34,6 +36,10 @@ export function createApp(pool: Pool, clock = Date.now) {
     res.status(ready ? 200 : 503).json({ ready })
   })
   identity(app, pool)
+  app.post('/api/group',rateLimit({windowMs:60000,limit:120}),async (req,res)=>{
+    const {owner} = await authenticate(pool,req)
+    res.json(await group(pool,owner,groupRequest.parse(req.body)))
+  })
   const bridge = genie(app, pool)
   app.all('/mcp', async (req, res) => {
     const internal = bridge.resolve(req.get('authorization'))

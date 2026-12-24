@@ -49,6 +49,12 @@ Serve the built Vite app and Node API from one origin. Run a long-lived Node pro
 
 For example, in the supplied Bengaluru dataset, one D2114 at ₹272 meets the spicy vegetarian request under ₹300 within 30 minutes. Two cost ₹544. On “make it two”, reject the change before mutation and ask about the cap. If accepted, an explicit one-order budget change must also cover the ₹500 default. Preview afresh. A generic yes to the budget question is never a checkout event.
 
+## Group order permissions
+
+The host shares an add-only invitation for one restaurant. A 32-byte random secret travels in the fragment and authenticated request body. PostgreSQL stores only its digest. Creation replaces an earlier link. A visitor uses their own guest or account identity. No host credentials, orders, private preferences or conversation are returned.
+
+The service locks both profiles in sorted order and rechecks the invitation under lock. It filters the host menu against the contributor's restrictions and accepts a single serving at the observed revision. The same `basket` function used by MCP validates the basket and revokes outstanding checkout permissions within that transaction. Concurrent edits cannot silently overwrite a newer basket. When the restaurant changes or the basket is cleared, the invitation is deleted in the same transaction. Stopping sharing preserves contributed items.
+
 ## Relational model
 
 The [initial migration](packages/commerce/migrations/001_commerce.sql) creates commerce records. [Migration 002](packages/commerce/migrations/002_genie.sql) adds one conversation per owner, card bindings and unique turn IDs. The controller reserves a turn in a short transaction before making any network calls. A 90-second lease prevents overlapping requests. Completed retries return the stored reply. The MCP client uses a temporary loopback credential tied to the owner and card, discarded when the turn ends. The pending confirmation secret lives only in server memory. After a restart request a fresh preview.
