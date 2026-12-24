@@ -87,13 +87,17 @@ Open [Genie](http://127.0.0.1:3000/) in Chrome. The first visit creates a guest 
 
 The microphone fills the text box for review. The speaker reads replies aloud. Support varies by browser and speech services may send audio to their provider. Typed Hinglish commands include “do kar do”, “haan” and “nahi”. [Image provenance and prompt](docs/ASSETS.md).
 
-**Optional model** — Local rules handle recognized commands. Unmatched text can go to a Chat Completions endpoint. The loopback Qwen adapter constrains outputs to a search vocabulary, checks for a related term or supported Hindi dish name and validates the result before using MCP. Other providers can propose one search function call. An inferred result requires “add this” followed by a separate checkout approval. A model cannot approve an order.
+**Optional GPT-4.1 mini** — To run the OpenAI version locally, configure the ignored `.env` with `GENIE_MODEL=gpt-4.1-mini`, `GENIE_CHAT_URL=https://api.openai.com/v1/chat/completions` and `GENIE_API_KEY`. Restart the Node server after building. Shopping messages go to OpenAI and incur API charges. Use synthetic data. `GENIE_MAX_CALLS` defaults to 40 attempts per process, resets on restart and does not limit dollar spend across restarts.
+
+The model chooses search, cart lookup, tracking or clarification. Diet, allergens, budget, ownership, edits and approvals remain enforced in code. An inferred dish needs “add this” before checkout. The public deployment has no OpenAI key.
+
+**Optional local Qwen** — Use the loopback setup below for an offline search fallback.
 
 For Windows x64, run `powershell -ExecutionPolicy Bypass -File scripts/model-local.ps1 start`. The script downloads a pinned llama.cpp CPU build and Qwen3 0.6B Q8 weights into ignored `.local` storage, verifies SHA-256 and starts on loopback. Rerun to resume an interrupted transfer. Set `GENIE_CHAT_URL=http://127.0.0.1:18083/v1/chat/completions` and `GENIE_MODEL=genie-qwen` in `.env` with a blank `GENIE_API_KEY`, then restart the app. Use `stop` to stop the model. This loopback endpoint works only on the same machine as the app.
 
 Run `node evals/local-model.mjs` against the model-enabled local app to test real inference. The five supplemental cases passed on 24 December. “I would like a dosai”, “मेरे लिए इडली” and “मुझे मसाला डोसा चाहिए” each reached a suggestion, an explicit add, a preview, approval, simulated placement and cancellation. The two remaining requests, “something nice” and “I want a pizza”, produced a clarification with an empty cart. Hindi support covers selected dish names. Complex constraints work best in English.
 
-For an external provider, configure an HTTPS endpoint, model and key on the server only. Requests may contain personal information and incur charges. The Render configuration leaves the model disabled. The evaluator counts attempted calls, validated proposals, errors and reported tokens. Unavailable token counts are null. External billing is unknown without a verified tariff.
+For a paid evaluation, build and seed locally and run `$env:ALLOW_PAID_EVAL='yes'` followed by `node --env-file=.env evals/openai.mjs` in PowerShell. This starts a temporary local server with a ceiling of 35 OpenAI calls and runs the 40 sample requests through chat and MCP. No public endpoint is used. [GPT-4.1 mini pricing](https://developers.openai.com/api/docs/models/gpt-4.1-mini) on 24 December 2026 was $0.40 per million input tokens and $1.60 per million output tokens. Estimates use reported tokens without cache discounts.
 
 ### Test token and MCP connection
 
@@ -120,6 +124,8 @@ All eight operations accept JSON at `POST /api/commerce/<tool_name>`. Browser ac
 
 Orders are simulated. The status changes every 15 seconds, with cancellation allowed through ACCEPTED. Delivery ETA is calculated separately from the simulated clock. Ingredients and allergens are based on catalogue labels only.
 
+Run `node --env-file=.env evals/openai-dialogue.mjs` with the same paid opt-in for the supplemental conversation. It exercises recommendation, explicit addition, quantity changes, cart lookup, rejection of stale approval, fresh confirmation, tracking and cancellation. The first attempt exposed a spelling mismatch between “dosai” and the menu. After normalization the conversation passed with three OpenAI calls. These supplemental results are excluded from the 40-case score.
+
 ## Evaluation results
 
 Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 1 5 6` for a subset. Each run creates fresh simulated users and orders. The [runner](evals/run.mjs) sends original requests through chat, records tool calls, checks observed carts against the catalogue, approves eligible previews in separate turns and reads receipts independently. Reports go to `evals/runs/`. Run `npm run test:e2e` with Chrome installed for the browser tests.
@@ -130,6 +136,8 @@ Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 
 | Local rules, 24 Dec 2026, [6023504](evals/rules-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 341.98 ms / 678 ms | ₹0 model cost |
 | Rules with local Qwen fallback, 24 Dec 2026, [c5d2e8f](evals/qwen-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 150.18 ms / 298 ms | ₹0 API fees |
 | Public Render, rules only, 24 Dec 2026, [2b9404a](evals/render-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 2,241.18 ms / 5,918 ms | ₹0 API fees |
+| GPT-4.1 mini, [first local run](evals/openai-first.json) | 22/40 (55%) | 0 detected | 2.55 | 1,493.22 ms / 3,049 ms | $0.0057684 |
+| GPT-4.1 mini, [revised local run](evals/openai-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,347.15 ms / 2,874 ms | $0.0062948 |
 
 The first three runs used local HTTP. The public run used HTTPS to Singapore during concurrent Chrome testing. All used PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Cost excludes local compute and infrastructure. Each run had 40 cases and 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
 
@@ -145,7 +153,7 @@ npm run test:e2e -- --timeout=60000
 
 The first public browser run timed out on two five-second assertions. With a 15-second remote assertion timeout, all three tests passed, including mobile edits, login and live order updates. Local assertions retain the original timeout.
 
-**Model coverage** — Only intent 4 needed Qwen in the 40-case run. The adapter abstained and Genie asked a question. This used 332 input and 13 output tokens. The other 39 cases used local rules. The five live language probes above are separate. The rules-only rerun overlapped a model download. Machine load varied between runs, so the latency difference cannot establish a model speedup.
+**Model coverage** — Qwen handled only intent 4 in the fallback run. The OpenAI rerun made 28 requests, including 27 search proposals and one clarification. The remaining 12 cases took deterministic paths. The two OpenAI runs used local builds based on `d9186a3` on 24 December 2026. The initial run often suggested a dish where the user wanted a preview. The revised instructions distinguish browsing from meal requests, and the controller separates dietary descriptions from literal menu searches. The revised run used 10,709 input and 1,257 output tokens, averaging $0.00015737 per case. Timing varies with machine and network load.
 
 **Six unmet cases** — Pune lacks paneer biryani for intent 5. The venue in intent 6 is absent. Delhi and Pune have no matching chicken biryani for 15 and 29. Mumbai and Hyderabad lack dessert venues for 20 and 34. All six remain in the denominator.
 

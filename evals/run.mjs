@@ -113,13 +113,19 @@ const mean = key=>Number((report.reduce((n,r)=>n+r[key],0)/report.length).toFixe
 const usage = report.flatMap(r => r.usage)
 const tokens = field => usage.every(u => Number.isInteger(u[field])) ? usage.reduce((sum,u)=>sum+u[field],0) : null
 const uncertain = report.some(r=>r.unmet.some(v=>['run_error','timeout'].includes(v)) || r.turns.some(t=>t.kind==='error'))
+// GPT-4.1 mini standard USD rates per million tokens. Ignore any cache discount.
+const priced = usage.length && usage.every(u=>u.provider==='openai' && u.model==='gpt-4.1-mini')
+  && tokens('input') !== null && tokens('output') !== null && !uncertain
+const usd = priced ? (tokens('input')*0.40+tokens('output')*1.60)/1e6 : null
 const summary = {
   revision,start,cases:report.length,passed:report.filter(r=>r.passed).length,
   violations:report.reduce((n,r)=>n+r.violations.length,0),violatingCases:report.filter(r=>r.violations.length).length,
   meanCalls:mean('calls'),meanMs:mean('ms'),p95Ms:report.map(r=>r.ms).sort((a,b)=>a-b)[Math.ceil(report.length*.95)-1],
   models:[...new Set(usage.map(u=>u.model))], modelAttempts:usage.length, modelErrors:usage.filter(u=>u.outcome==='failed').length,
   modelSearches:usage.filter(u=>u.outcome==='search').length, inputTokens:tokens('input'), outputTokens:tokens('output'),
-  modelCost:uncertain || usage.some(u=>!u.local) ? 'unknown' : usage.length ? '0 (local inference)' : '0 (local rules)',
+  modelCost:usd !== null ? 'USD '+usd.toFixed(7)+' estimated' :
+    uncertain || usage.some(u=>!u.local) ? 'unknown' : usage.length ? '0 (local inference)' : '0 (local rules)',
+  meanUsd:usd === null ? null : Number((usd/report.length).toFixed(8)),
 }
 await mkdir('evals/runs',{recursive:true})
 await writeFile('evals/runs/'+start.replaceAll(':','-')+'.json',JSON.stringify({summary,report},null,2))

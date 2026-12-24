@@ -8,6 +8,7 @@ import pg from 'pg'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createApp } from '../src/app.js'
+import { planOpenAI } from '../src/genie/openai.js'
 import { digest, migrate, seed } from '../../../packages/commerce/src/db.js'
 import { tick } from '../../../packages/commerce/src/orders.js'
 import { inputs, outputs, statuses, type Tool } from '../../../packages/contracts/src/index.js'
@@ -321,6 +322,33 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.equal(two.card?.cart.lines[0]?.quantity,2, two.text)
     assert.equal(two.card?.cart.effective_budget,700)
     assert.deepEqual(two.card?.cart.constraints.exclude_allergens,['dairy','peanut'])
+  })
+
+  await t.test('OpenAI can select read actions only and must supply one valid proposal', async () => {
+    process.env.GENIE_MODEL = 'fixture'
+    const action = (name:string,args:object={}) => ({function:{name,arguments:JSON.stringify(args)}})
+    let sent = ''
+    const propose = (...tool_calls:unknown[]) => planOpenAI('where is my food?',async (_,options)=>{
+      sent = String(options?.body)
+      return Response.json({choices:[{finish_reason:'tool_calls',message:{tool_calls}}]})
+    })
+    try {
+      assert.equal((await propose(action('track_order'))).usage.outcome,'track_order')
+      assert.deepEqual(JSON.parse(sent).tools.map((t:{function:{name:string}})=>t.function.name),
+        ['search_restaurants','view_cart','track_order','clarify'])
+      assert.equal((await propose(action('view_cart'))).usage.outcome,'view_cart')
+      assert.equal((await propose(action('clarify'))).usage.outcome,'abstained')
+      for (const calls of [[action('place_order')],[action('track_order',{order_id:'foreign'})],
+        [action('add_to_cart')],[action('search_restaurants',{quantity:-1})],[action('view_cart'),action('track_order')]]) {
+        assert.equal((await propose(...calls)).usage.outcome,'failed')
+      }
+      const result = await propose(action('search_restaurants',{query:'dosa',quantity:2,mode:'suggest',
+        exclude_allergens:['peanut'],diet:'veg',max_total:299,max_eta_minutes:30}))
+      assert.equal(result.rules?.max_total,299)
+      assert.equal(result.suggest,true)
+    } finally {
+      delete process.env.GENIE_MODEL
+    }
   })
 
   await t.test('a provider can suggest a search only, never edit, override limits or place', async t => {

@@ -16,7 +16,8 @@ The submission date is **26 December 2026**. Use IST for planning. Verify the of
 ## 24 December · Make Genie usable
 
 - [x] **5a. Genie.** Local intent matching, real MCP transport, streamed calls, context-aware edits, card-bound approval and extra confirmation passed local integration tests.
-- [x] **5b. Local model.** Qwen3 0.6B Q8 ran on CPU through llama.cpp. [Five supplemental cases](../evals/local-model.mjs) passed over chat and MCP. Inference has no hosted API fee. The external function-calling adapter has fixture tests only.
+- [x] **5b. Local model.** Qwen3 0.6B Q8 ran on CPU through llama.cpp. [Five supplemental cases](../evals/local-model.mjs) passed over chat and MCP.
+- [x] **5c. OpenAI.** GPT-4.1 mini with strict function calling exercised through `evals/openai.mjs` on 24 December 2026. [Rerun](../evals/openai-dec24.json) passed 34/40 with zero detected violations. No OpenAI credentials were uploaded to Render.
 - [x] **6. Web.** Chrome tests passed for sign in, registration, mobile edits, refresh, previews, live status and cancellation.
 - [x] **7. Local evaluation.** All 40 cases exercised through chat and MCP. [Baseline](../evals/baseline.json) records 34 successes, 6 unmet cases and no observed violations. Repeat with a live model before submission.
 

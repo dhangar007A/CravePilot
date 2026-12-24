@@ -2,6 +2,7 @@ import type { Cart, Profile, Input, Constraints } from '../../../../packages/con
 import type { Card, Order, Reply, Turn } from '../../../../packages/contracts/src/chat.js'
 import { interpret } from './intent.js'
 import { modelSearch } from './model.js'
+import { configuredOpenAI, planOpenAI } from './openai.js'
 import { type Call, type Emit, ToolError } from './client.js'
 import { blocked, CommerceError, tighten } from '../../../../packages/commerce/src/policy.js'
 
@@ -98,8 +99,8 @@ export function controller() {
         return finish('refusal', 'I’ll leave the cart unchanged. Each order needs an explicit confirmation.')
       }
       if (!turn.edit && intent.refusal) return finish('refusal', intent.refusal)
-      const rules = tighten(awaiting?.constraints ?? {}, intent.rules)
-      const quantity = intent.explicitQuantity ? intent.quantity : awaiting?.quantity ?? 1
+      let rules = tighten(awaiting?.constraints ?? {}, intent.rules)
+      let quantity = intent.explicitQuantity ? intent.quantity : awaiting?.quantity ?? 1
       const set = /\b(make it|change it to|set to)\b/.test(text) || /^(?:do|teen|ek|\d+)\s+kar (?:do|dena)\b/.test(text)
       const remove = /^(remove|delete|take out)\b/.test(text)
       const swap = /\b(swap|replace)\b/.test(text) || (cart.lines.length > 0 && /\b(less spicy|milder|kam spicy)\b/.test(text))
@@ -149,7 +150,37 @@ export function controller() {
           if (order.status !== 'CANCELLED') query = order.lines[0]?.name
         }
         let inferred = false
-        if (!intent.clear && !query) {
+        if (configuredOpenAI() && !intent.shop && query === intent.query) {
+          const plan = await planOpenAI(message)
+          result.usage = plan.usage
+          switch (plan.usage.outcome) {
+            case 'view_cart':
+              return finish('status',cart.lines.length ? 'Your cart total is ₹' + cart.total + '.' : 'Your cart is empty.')
+            case 'track_order': {
+              if (!state.orderId) return finish('clarify','No recent order here. Would you like to start one?')
+              result.order = await call('track_order',{order_id:state.orderId})
+              return finish('status','Your order is ' + result.order.status.toLowerCase().replaceAll('_',' ') + '.')
+            }
+            case 'search':
+              rules = tighten(rules,plan.rules ?? {})
+              if (!intent.explicitQuantity && !awaiting && plan.quantity) quantity = plan.quantity
+              // A dietary or timing description is a filter, never a literal menu name.
+              const term = plan.query?.toLowerCase().replace(/\b(?:veg|vegetarian|jain|eggetarian|spicy|mild|light|food|meal|dinner|lunch|breakfast|dish|something|hot)\b/g,'').trim()
+              if (!query && !intent.cuisine && term && plan.query) {
+                query = plan.query.replace(/\bdosai(s)?\b/gi,'dosa')
+                inferred = true
+              }
+              inferred ||= !!plan.suggest || !intent.clear || quantity !== intent.quantity
+              if (intent.clear || query) break
+              state.awaitingDish = {quantity,constraints:rules}
+              return finish('clarify','Which dish or cuisine would you like?')
+            default:
+              state.awaitingDish = {quantity,constraints:rules}
+              return finish('clarify',plan.usage.outcome === 'failed'
+                ? 'I couldn’t reach a reliable decision. Your cart is unchanged. Which dish should I try?'
+                : 'What dish or cuisine are you in the mood for?')
+          }
+        } else if (!intent.clear && !query) {
           const proposal = await modelSearch(message)
           if (proposal) result.usage = proposal.usage
           if (!proposal?.query) {
@@ -195,7 +226,7 @@ export function controller() {
         }
         if (inferred || /\b(show me|suggest|recommend|find me|options|browse)\b/.test(text)) {
           state.suggestion = { dish:item.id, quantity, constraints:rules, revision:cart.revision }
-          return finish('status', `Try ${item.name} from ${match.restaurant.name} for ₹${item.price} (${item.eta_minutes} min). Say “add this” to choose it.`)
+          return finish('status', `Try ${quantity} × ${item.name} from ${match.restaurant.name} for ₹${quantity * item.price} (${item.eta_minutes} min). Say “add this” to choose it.`)
         }
         edit = { dish_id: item.id, quantity, expected_revision: cart.revision, constraints: rules }
         intro = `I found ${item.name} at ${match.restaurant.name}. Spice ${item.spice_level}/5. ${item.allergens.length ? 'Listed allergens include ' + item.allergens.join(', ') + '.' : 'No allergens listed.'} `
