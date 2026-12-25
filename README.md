@@ -63,6 +63,14 @@ Anyone with the link can add eligible items for 30 minutes. The link never grant
 
 </details>
 
+## Live ordering features
+
+- **Delivery** — The five-stage timeline uses server events. Reload to recover receipts, or choose **Refresh status** while tracking. Cancellation closes when preparation begins.
+- **Weather pick** — [Open-Meteo](https://open-meteo.com/) supplies temperature and precipitation for fixed city centres. The server caches each city for 15 minutes. No user address or transcript goes to the weather service. If unavailable, Genie uses time-of-day suggestions.
+- **Group spending** — Invite friends, let them add a nickname and see individual subtotals in the host cart. A budget bar shows how much the group has used. The guest’s own allowance applies across their additions.
+- **Voice** — Choose EN or हिं for English or Hindi recognition on supported browsers. Review the transcript before sending. Speech synthesis reads Genie’s English replies. Hindi ordering covers common dishes and exclusions, with limited vocabulary.
+- **Order memory** — Open **Orders** after a delivery to review recent tastes or reset personalization without deleting receipts. Say “skip the first one” to hide a recommendation in the current comparison.
+
 ## Compare meals or order several dishes
 
 ![Genie comparing three lunch options by price, speed and dietary labels](docs/genie-choices.png)
@@ -133,6 +141,8 @@ All eight operations accept JSON at `POST /api/commerce/<tool_name>`. Browser ac
 </details>
 
 ## Evaluation results
+
+[Open the evaluation dashboard](evals/DASHBOARD.md) for category results, missed case IDs and latency percentiles. With the original data prepared, run `node evals/dashboard.mjs evals/phase1-dec25.json` or supply a different sanitized run.
 
 The [25 December public run](evals/phase1-dec25.json) tested all 40 supplied cases on release `aa03cf5` with model calls disabled. [CI](https://github.com/dhangar007A/CravePilot/actions/runs/51758496896) also passed. Nine public Chrome scenarios and a separate HTTP SDK smoke test covered multi-item orders, numbered choices and rollback on a blocked second item. These checks are outside the 40-case score.
 

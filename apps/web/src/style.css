@@ -142,9 +142,27 @@ summary{cursor:pointer}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;font-size:14px}
 .actions .primary{flex:1}
 .actions .secondary{border-radius:12px}
-.tracking{background:#f0fcf6;color:#246444;flex-wrap:wrap}
+.tracking{background:#f8fffc;color:#175738;display:grid;gap:12px;min-width:min(365px,100%)}
+.tracking.stopped{background:#fbf9fd;color:#655b76}
+.tracking ol{display:grid;gap:0;list-style:none;padding:0;margin:0}
+.tracking li{position:relative;display:flex;align-items:center;gap:10px;font-size:13px;padding:7px 0;text-transform:capitalize;color:#756e82}
+.tracking li span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#edeaf3}
+.tracking li:not(:last-child)::after{content:"";position:absolute;left:9px;top:27px;width:2px;height:14px;background:#e8e5ee}
+.tracking li.reached{color:inherit;font-weight:600}
+.tracking li.reached span,.tracking li.reached:not(:last-child)::after{background:#288259;color:white}
+.tracking time{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:400;font-size:11px;color:#625775;white-space:nowrap}
+.tracking small{font-size:12px}
 .tracking b:first-letter{text-transform:uppercase}
-.tracking button{margin:0 0 0 auto}
+.tracking button{font-size:13px;padding:7px 4px;color:var(--v)}
+.tracking button+button{color:#a1394b}
+.split{border-radius:12px;background:#f8f6ff;padding:12px 15px;margin-top:12px;font-size:13px}
+.split .row{margin-top:6px;overflow-wrap:anywhere}
+.spending{display:block;width:100%;height:7px;accent-color:var(--v);border:none;border-radius:10px;overflow:hidden;background:#ebe6f5}
+.spending::-webkit-progress-bar{background:#ebe6f5}
+.spending::-webkit-progress-value{background:linear-gradient(90deg,#a37cec,#6336cb);border-radius:10px}
+.composer .speechLanguage{flex:none;width:45px;padding:5px 2px;color:#655879;font-size:12px}
+.listening{font-size:13px;color:#6932bb;text-align:center;padding:4px 0 10px}
+.choices .diff{color:#583b93}
 dialog{border:0;border-radius:22px;width:min(94vw,455px);padding:0;color:inherit;max-height:92dvh}
 dialog::backdrop,.side.open{background:#1b142e55;backdrop-filter:blur(4px)}
 .modal{padding:24px}

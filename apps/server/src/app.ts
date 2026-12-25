@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler } from 'express'
+import { randomUUID } from 'node:crypto'
 import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import type { Pool } from 'pg'
@@ -17,6 +18,13 @@ export function createApp(pool: Pool, clock = Date.now) {
   app.disable('x-powered-by')
   if (process.env.RENDER === 'true') app.set('trust proxy', 1)
   app.use((req, res, next) => {
+    const id=randomUUID()
+    res.set('X-Request-ID',id)
+    if(process.env.LOG_REQUESTS==='1' && (req.path.startsWith('/api/') || req.path==='/mcp')) {
+      const start=performance.now()
+      res.once('finish',()=>console.info(JSON.stringify({id,route:req.route?.path ?? 'unmatched',
+        method:req.method,status:res.statusCode,ms:Math.round(performance.now()-start)})))
+    }
     res.set('Cache-Control', 'no-store')
     const origin = req.get('origin')
     const allowed = process.env.APP_ORIGIN ?? process.env.RENDER_EXTERNAL_URL ?? `http://${req.get('host')}`

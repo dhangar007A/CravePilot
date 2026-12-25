@@ -12,6 +12,7 @@ import { planOpenAI } from '../src/genie/openai.js'
 import { budgetedPlan } from '../src/genie/budget.js'
 import { digest, migrate, seed } from '../../../packages/commerce/src/db.js'
 import { tick } from '../../../packages/commerce/src/orders.js'
+import { weatherClient } from '../src/genie/weather.js'
 import { inputs, outputs, statuses, type Tool } from '../../../packages/contracts/src/index.js'
 import type { ChatEvent } from '../../../packages/contracts/src/chat.js'
 
@@ -69,7 +70,7 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
   }
 
   await t.test('fresh migration, stable source IDs and idempotent seeding', async () => {
-    assert.deepEqual(await migrate(pool), ['001_commerce.sql', '002_genie.sql','003_ai_budget.sql','004_groups.sql'])
+    assert.deepEqual(await migrate(pool), ['001_commerce.sql', '002_genie.sql','003_ai_budget.sql','004_groups.sql','005_contributions.sql'])
     assert.deepEqual(await migrate(pool), [])
     assert.deepEqual(await seed(pool), { restaurants: 120, dishes: 3000, closed: 9 })
     assert.equal((await pool.query('SELECT count(*)::int n FROM dishes WHERE spice_level=0')).rows[0].n, 430)
@@ -724,6 +725,64 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.ok(!preview.order)
   })
 
+  await t.test('city weather caches simultaneous requests and handles provider outages',async()=>{
+    const urls:string[]=[]
+    let time=0
+    const read=weatherClient(async url=>{
+      urls.push(String(url))
+      if(time) throw Error('Offline')
+      return Response.json({current:{temperature_2m:26,precipitation:1}})
+    },()=>time)
+    assert.deepEqual(await Promise.all([read('Delhi'),read('Delhi')]),['rainy','rainy'])
+    assert.equal(urls.length,1)
+    assert.equal(urls[0],'https://api.open-meteo.com/v1/forecast?latitude=28.61&longitude=77.21&current=temperature_2m,precipitation')
+    time+=901000
+    assert.equal(await read('Delhi'),null)
+    assert.equal(urls.length,2)
+  })
+  await t.test('memory reset excludes past deliveries without deleting receipts',async()=>{
+    const user=await token()
+    const c=await open(user)
+    await call(c,'add_to_cart',{dish_id:'D0005'})
+    const quote=await call(c,'preview_order')
+    const {order}=await call(c,'place_order',{confirmation_id:quote.confirmation_id})
+    now+=61000
+    await tick(pool,now)
+    assert.equal((await call(c,'search_restaurants',{preference:'usual'})).restaurants.length,1)
+    const stats=async (token:string)=>(await fetch(base+'/api/memory',{headers:{authorization:'Bearer '+token}})).json()
+    const memory=await stats(user)
+    assert.equal(memory.deliveries,1)
+    assert.equal(memory.spend,286)
+    assert.equal(memory.cuisine,'South Indian')
+    assert.equal((await stats(await token())).deliveries,0)
+    const reset=await fetch(base+'/api/memory',{method:'DELETE',headers:{authorization:'Bearer '+user}})
+    assert.equal(reset.status,204)
+    assert.equal((await stats(user)).deliveries,0)
+    assert.match(reset.headers.get('x-request-id')!,/^[a-f0-9-]{36}$/)
+    assert.equal((await call(c,'search_restaurants',{preference:'usual'})).restaurants.length,0)
+    assert.equal((await call(c,'track_order',{order_id:order!.order_id})).status,'DELIVERED')
+  })
+  await t.test('group subtotals are owner-scoped, survive link rotation and follow host edits',async()=>{
+    const host=await token({...info,budget:2000})
+    const guest=await token({...info,budget:500})
+    const h=await open(host)
+    const op=async(user:string,body:object)=>post('/api/group',body,{authorization:'Bearer '+user})
+    const cart=await call(h,'add_to_cart',{dish_id:'D0001'})
+    const start=async(revision:number)=>(await (await op(host,{action:'start',revision})).json()).invite
+    const first=await start(cart.revision)
+    const add={action:'add',dish_id:'D0005',alias:'Asha',revision:cart.revision,invite:first}
+    const updated=await (await op(guest,add)).json()
+    const invite=await start(updated.revision)
+    const menu=await (await op(guest,{action:'menu',invite})).json()
+    assert.equal(menu.my_total,286)
+    assert.equal(menu.remaining,214)
+    assert.equal((await op(guest,{...add,revision:updated.revision,invite})).status,404)
+    const status=async(who:string)=>(await (await op(who,{action:'status'})).json()).contributions
+    assert.deepEqual(await status(host),[{alias:'Asha',quantity:1,total:286}])
+    assert.deepEqual(await status(guest),[])
+    await call(h,'add_to_cart',{action:'remove',dish_id:'D0005'})
+    assert.deepEqual(await status(host),[])
+  })
   await t.test('group invites constrain both profiles, serialize additions and never delegate checkout',async ()=>{
     const host = await token({...info,budget:800})
     const guest = await token({...info,allergens:['gluten'],diet:'nonveg'})
@@ -742,7 +801,7 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.equal((await post('/api/group',{action:'menu',invite})).status,401)
     assert.equal((await group(guest,{action:'place_order',invite})).status,400)
     const menu = await (await group(guest,{action:'menu',invite})).json()
-    assert.deepEqual(Object.keys(menu).sort(),['count','dishes','expires','restaurant','revision'])
+    assert.deepEqual(Object.keys(menu).sort(),['count','dishes','expires','my_total','remaining','restaurant','revision'])
     const add = (dish_id:string,revision=cart.revision)=>group(guest,{action:'add',invite,dish_id,revision})
     for (const dish of ['D0002','D0003','D0010','D0407']) assert.equal((await add(dish)).status,404)
     const preview = await call(h,'preview_order')

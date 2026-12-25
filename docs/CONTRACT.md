@@ -63,6 +63,12 @@ Genie uses one authenticated conversation per owner. External clients use the sa
 
 Omitting `preference` keeps standard ranking and omits history. `usual` limits results to eligible dish IDs from the authenticated user's 30 most recent delivered orders. `last` restricts that set to the most recent delivery. `now` uses the current meal period in India. `breakfast`, `lunch`, `snack`, `dinner` and `late night` set it explicitly. Meal ranking is a soft preference. Matching past dishes can include `previous_orders`, the number of deliveries containing that ID in the selected window. No order identifiers or other users’ history are returned.
 
+### Recommendation history and request tracing
+
+Authenticated `GET /api/memory` returns `deliveries`, average receipt `spend`, modal `cuisine` and `restaurant`, and average line `spice` across up to 30 recent, remembered delivered orders. With no eligible orders the count is zero and the other fields are null. `DELETE /api/memory` excludes existing delivered orders from future rankings and clears the active suggestion. It returns 204. It retains receipts, chat history and dietary settings. New deliveries contribute again.
+
+Each response carries a server-generated `X-Request-ID`. Set `LOG_REQUESTS=1` for JSON logs of route templates, method, status, elapsed milliseconds and that ID. The middleware omits payloads, query strings, headers and identities.
+
 ### Group contributions
 
 Authenticated `POST /api/group` accepts the strict [group request union](../packages/contracts/src/group.ts). These browser actions leave MCP discovery at eight tools.
@@ -70,12 +76,12 @@ Authenticated `POST /api/group` accepts the strict [group request union](../pack
 | Action | Additional fields | Result |
 | --- | --- | --- |
 | `start` | `revision` | Host creates or replaces a 30-minute invitation for a nonempty, valid basket. Returns `invite` and `expires`. |
-| `status` | None | Current host's expiry or null. No token recovery. |
+| `status` | None | Current host's expiry or null, cart revision and an array of guest contributions with nickname, quantity and subtotal. No token recovery. |
 | `stop` | None | Revokes only the caller's own invitation. Existing items remain. |
-| `menu` | `invite` | A different authenticated user sees eligible dishes, restaurant name, item count, revision and expiry. |
-| `add` | `invite`, `revision`, `dish_id` | Adds one eligible serving and returns the new revision. A 409 requires reading the menu again. |
+| `menu` | `invite` | Eligible dishes, restaurant name, item count, revision, expiry, caller’s `my_total` and `remaining` allowance. No other nicknames or personal totals. |
+| `add` | `invite`, `revision`, `dish_id`, optional `alias` | Adds one serving and returns the new revision. The nickname is visible to the host. A 409 requires refreshing the menu. |
 
-The link uses a URL fragment. Only share it with intended participants. Each proposed serving must meet the contributor's stored diet, allergies and unit budget. The entire basket must meet the host's restrictions and aggregate budget. Delivery uses the host's address. Other people's dishes may contain ingredients the contributor avoids. Hosts control removal and checkout. Invites end on expiry, revocation, cart emptying, restaurant change or successful checkout.
+The invitation stays in a URL fragment. The guest allowance is the smaller of the host’s remaining cart budget and the guest’s unspent budget in that shared cart. The server checks both profiles. Changing an alias or rotating the link cannot reset the allowance. Nicknames are display labels, never identity credentials. A host quantity reduction removes the newest guest servings first. Replacements belong to the host. Contributions last until the cart is cleared or purchased. Links stop working on expiry, revocation, emptying the cart, restaurant change or successful checkout.
 
 ### First client smoke test
 

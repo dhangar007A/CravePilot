@@ -19,6 +19,7 @@ export async function revoke(db: DB, owner: string) {
 }
 
 export async function clearCart(db: DB, owner: string) {
+  await db.query('DELETE FROM group_servings WHERE owner_id=$1',[owner])
   await db.query('DELETE FROM group_invites WHERE owner_id=$1',[owner])
   await db.query('DELETE FROM cart_items WHERE owner_id=$1', [owner])
   await db.query("UPDATE carts SET revision=revision+1,restaurant_id=NULL,constraints='{}' WHERE owner_id=$1", [owner])
@@ -104,6 +105,14 @@ export async function basket(db: DB, user: User, change: Change = {}) {
     }
   }
   if (updated) {
+    // Host reductions undo the newest guest servings first. Extra units and
+    // replacements made by the host belong to the host.
+    await db.query(`DELETE FROM group_servings WHERE seq IN (
+      SELECT seq FROM (
+        SELECT seq,dish_id,row_number() OVER (PARTITION BY dish_id ORDER BY seq) AS n
+        FROM group_servings WHERE owner_id=$1
+      ) contributions WHERE n > COALESCE(($2::jsonb ->> dish_id)::int,0)
+    )`, [owner,JSON.stringify(Object.fromEntries(quantities))])
     if (row.restaurant_id !== cart.restaurant_id) await db.query('DELETE FROM group_invites WHERE owner_id=$1',[owner])
     await revoke(db, owner)
     await db.query('DELETE FROM cart_items WHERE owner_id=$1', [owner])

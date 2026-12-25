@@ -63,6 +63,14 @@ Genie removes known exclusions before splitting food lists. The controller sends
 
 For comparisons Genie keeps the catalogue’s first relevant match and chooses distinct price and speed alternatives from the returned dishes. Explicit price, ETA or rating requests sort eligible dishes before the three-per-venue limit. A numbered selection resolves only against the current server-side suggestion. A new turn consumes that suggestion. The UI can display previous options but disables their add controls.
 
+## Live status and personalization
+
+The browser merges the receipt’s event history with authenticated SSE updates by order ID and stage. Only observed server timestamps mark a step complete. During a disconnect, EventSource resumes with the event cursor. A manual status request uses chat and the same authenticated tracking tool. The simulator clock is independent of catalogue delivery ETA.
+
+Weather is opt-in through a weather request. Only one of six fixed coordinate pairs reaches Open-Meteo. The cache shares one promise per city for 15 minutes, including failures. The 1.8-second timeout falls back to meal-time recommendations. Temperature and precipitation can reorder eligible candidates, never broaden a filter or write a cart. Results rely on current city conditions, not a forecast for the address.
+
+Recommendation history excludes cancelled and forgotten orders. Recent delivered lines supply frequency and recency, followed by an affinity tie-break for cuisine, restaurant and spice. Exact requests, explicit sorting and time-of-day matching take priority. Reset stores exclusions for the user’s existing delivered IDs. It does not erase receipts or chat. Skipping a suggested choice changes only the active comparison.
+
 ## Recommendation ranking
 
 The optional `search_restaurants.preference` changes ranking before the top three dishes per venue are selected. The authenticated owner is supplied by commerce. The database query counts each exact dish once per delivered order in the last 30 deliveries. It excludes cancelled and in-progress orders and does not use chat transcripts. `usual` ranks eligible repeats by frequency and then recency. `last` restricts the search to one delivered order. Both use current prices and delivery estimates. A repeated dish is offered as one serving by default, never a duplicate checkout.
@@ -74,6 +82,8 @@ For meal suggestions, a shared India-time clock maps the hour to a meal period. 
 The host shares an add-only invitation for one restaurant. A 32-byte random secret travels in the fragment and authenticated request body. PostgreSQL stores only its digest. Creation replaces an earlier link. A visitor uses their own guest or account identity. No host credentials, orders, private preferences or conversation are returned.
 
 The service locks both profiles in sorted order and rechecks the invitation under lock. It filters the host menu against the contributor's restrictions and accepts a single serving at the observed revision. The same `basket` function used by MCP validates the basket and revokes outstanding checkout permissions within that transaction. Concurrent edits cannot silently overwrite a newer basket. When the restaurant changes or the basket is cleared, the invitation is deleted in the same transaction. Stopping sharing preserves contributed items.
+
+Each guest serving has an append-only sequence number while in the cart. Removing quantities trims guest rows beyond the retained count, newest first. The same transaction checks the guest allowance by authenticated actor, independent of nicknames and invite replacement. The host’s share is the current basket less the guest totals. Receipts remain host-owned. Contributor rows are removed on checkout or cart clearing. These are planning subtotals, not settlements.
 
 ## Relational model
 

@@ -27,14 +27,27 @@ export async function catalogue(db: DB, user: User, filters: Search, id?: string
   const pref = filters.preference === 'now' ? mealAt(clock()) : filters.preference
   const repeats = pref === 'last' || pref === 'usual'
   const history = new Map<string,{count:number,recent:number}>()
+  const affinity = new Map<string,number>()
   if (pref) {
     const orders = await db.query(`WITH recent AS (
       SELECT id,placed_at FROM orders WHERE owner_id=$1 AND status='DELIVERED'
+      AND NOT EXISTS (SELECT 1 FROM forgotten_orders f WHERE f.order_id=orders.id)
       ORDER BY placed_at DESC,id LIMIT $2
-    ) SELECT dish_id,count(*)::int AS count,max(placed_at) AS latest
-      FROM recent JOIN order_items ON order_items.order_id=recent.id GROUP BY dish_id`,
+    ) SELECT oi.dish_id,d.restaurant_id,r.cuisine,d.spice_level,count(*)::int AS count,max(placed_at) AS latest
+      FROM recent JOIN order_items oi ON oi.order_id=recent.id
+      JOIN dishes d ON d.id=oi.dish_id JOIN restaurants r ON r.id=d.restaurant_id
+      GROUP BY oi.dish_id,d.restaurant_id,r.cuisine,d.spice_level`,
       [user.owner_id,pref==='last'?1:30])
     for (const row of orders.rows) history.set(row.dish_id,{count:row.count,recent:row.latest.getTime()})
+    // Tie-break unfamiliar meal choices by past taste. Never override a hard filter.
+    if (!repeats && orders.rows.length) {
+      for (const shop of shops.rows) for (const dish of byShop.get(shop.id) ?? []) {
+        const score=orders.rows.reduce((n,past)=>n+past.count*(
+          Number(shop.cuisine===past.cuisine)+Number(shop.id===past.restaurant_id)+
+          Math.max(0,1-Math.abs(dish.spice_level-past.spice_level)/5)),0)
+        affinity.set(dish.id,score)
+      }
+    }
   }
   const max = Math.min(filters.max_price ?? Infinity, budget(user, rules))
   const results = shops.rows.map(row => {
@@ -70,6 +83,7 @@ export async function catalogue(db: DB, user: User, filters: Search, id?: string
       || (window ? Number(window.test(b.name)) - Number(window.test(a.name)) : 0)
       || (bh?.count ?? 0) - (ah?.count ?? 0)
       || (bh?.recent ?? 0) - (ah?.recent ?? 0)
+      || (affinity.get(b.id) ?? 0) - (affinity.get(a.id) ?? 0)
       || b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.price - b.price || a.id.localeCompare(b.id)
   }
   if (id) return results[0]!

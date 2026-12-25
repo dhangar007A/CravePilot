@@ -78,6 +78,32 @@ export function genie(app: Express, pool: Pool, clock=Date.now) {
     emit({ type: 'done', result })
     res.end()
   })
+  app.get('/api/memory', async(req,res)=>{
+    const {owner}=await authenticate(pool,req)
+    const stats=await pool.query(`WITH recent AS (
+        SELECT o.id,o.total,r.cuisine,r.name
+        FROM orders o JOIN restaurants r ON o.restaurant_id=r.id
+        WHERE o.owner_id=$1 AND o.status='DELIVERED'
+        AND NOT EXISTS (SELECT 1 FROM forgotten_orders f WHERE f.order_id=o.id)
+        ORDER BY o.placed_at DESC,o.id LIMIT 30
+      ) SELECT count(*)::int AS deliveries,round(avg(total))::int AS spend,
+        mode() WITHIN GROUP (ORDER BY cuisine) AS cuisine,
+        mode() WITHIN GROUP (ORDER BY name) AS restaurant,
+        (SELECT round(avg(d.spice_level),1)::float FROM recent
+          JOIN order_items oi ON oi.order_id=recent.id JOIN dishes d ON d.id=oi.dish_id) AS spice FROM recent`,[owner])
+    res.json(stats.rows[0])
+  })
+  app.delete('/api/memory', async(req,res)=>{
+    const {owner}=await authenticate(pool,req)
+    await transaction(pool,async db=>{
+      const chat=await db.query('SELECT busy_until>now() AS busy FROM conversations WHERE owner_id=$1 FOR UPDATE',[owner])
+      requireRule(!chat.rows[0]?.busy,'STALE_CART','Wait for the current turn to finish.')
+      await db.query(`INSERT INTO forgotten_orders(order_id)
+        SELECT id FROM orders WHERE owner_id=$1 AND status='DELIVERED' ON CONFLICT DO NOTHING`,[owner])
+      await db.query("UPDATE conversations SET state=state-'suggestion' WHERE owner_id=$1",[owner])
+    })
+    res.sendStatus(204)
+  })
   app.get('/api/orders', async (req, res) => {
     const { owner } = await authenticate(pool, req)
     const rows = await pool.query(`SELECT o.id AS order_id,o.status,o.total,o.placed_at,r.name AS restaurant

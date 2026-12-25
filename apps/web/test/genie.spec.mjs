@@ -43,9 +43,29 @@ test('guest order survives refresh, tool trace opens and status arrives by SSE',
   await expect(limits).toContainText('Excludes peanut')
   await approve.click()
   await expect(page.getByText(/Order placed!/)).toBeVisible()
+  await expect(page.locator('.tracking li')).toHaveCount(5)
   await expect(page.locator('.tracking b')).toHaveText('accepted', {timeout:21000})
+  await expect(page.locator('.tracking time')).toHaveCount(2)
   await page.getByRole('button',{name:'Cancel order'}).click()
   await expect(page.locator('.tracking b').last()).toHaveText('cancelled')
+  await expect(page.locator('.tracking').last().locator('[aria-current=step]')).toContainText('cancelled')
+})
+
+test('Hindi voice input leaves an editable transcript without submitting a turn',async({page})=>{
+  await page.addInitScript(()=>{
+    window.SpeechRecognition=class {
+      start(){ this.onresult({results:[[{transcript:this.lang==='hi-IN'?'एक प्लेट इडली':'idli'}]]});setTimeout(()=>this.onend(),20) }
+      stop(){this.onend()}
+    }
+  })
+  await page.goto(base)
+  await page.getByLabel('Voice language').selectOption('hi-IN')
+  await page.getByRole('button',{name:'Voice input'}).click()
+  await expect(page.getByLabel('Message Genie')).toHaveValue('एक प्लेट इडली')
+  await expect(page.locator('.approval')).toHaveCount(0)
+  await page.getByLabel('Message Genie').press('Enter')
+  await expect(page.locator('.approval')).toContainText('Idli')
+  await expect(page.getByRole('progressbar',{name:'Budget used'})).toBeVisible()
 })
 
 test('mobile guest, preferences, quantity change and decline', async ({page}) => {
@@ -181,9 +201,11 @@ test('a mobile friend can contribute but only the host can approve the revised t
     const menu = friend.getByRole('dialog',{name:'Join group order'})
     await expect(menu).toContainText('Chaat Hub 1')
     await expect(menu.getByRole('button',{name:/Place order/})).toHaveCount(0)
+    await menu.getByLabel(/Nickname/).fill('Riya')
     await menu.getByRole('button',{name:/Add Mysore Masala Dosa/}).first().click()
     await expect(menu.getByRole('status')).toContainText('to the group cart')
     await expect(page.locator('aside')).toContainText('Mysore Masala Dosa',{timeout:18000})
+    await expect(page.locator('.split')).toContainText('Riya')
     await expect(approve).toHaveCount(0)
     await page.getByRole('button',{name:/Review new total/}).click()
     await expect(page.locator('.approval').last()).toContainText('Mysore Masala Dosa')

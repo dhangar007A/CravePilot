@@ -15,8 +15,8 @@ export const names = [
 ]
 const categories = ['south indian','north indian','street food','chinese','desserts','healthy','seafood']
 const allergyTerms: [Profile['allergens'][number], string][] = [
-  ['tree_nut','tree[ _-]?nuts?|cashews?|almonds?'],['peanut','peanuts?|groundnuts?|moongfali'],
-  ['shellfish','shellfish|prawns?|shrimp|crabs?'],['egg','eggs?|anda'],['soy','soya?'],['gluten','gluten'],['dairy','dairy|milk|doodh'],
+  ['tree_nut','tree[ _-]?nuts?|cashews?|almonds?|walnuts?|pistachios?|kaju|badam|pista|akhrot'],['peanut','peanuts?|ground[ -]?nuts?|moongfali|mungfali|singdana'],
+  ['shellfish','shellfish|prawns?|shrimp|crabs?|lobsters?'],['egg','eggs?|anda|ande'],['soy','soya?|soya?beans?'],['gluten','gluten'],['dairy','dairy|milk|doodh|dudh'],
 ]
 const term = `(?:${allergyTerms.map(([, pattern]) => pattern).join('|')}|nuts?)\\b`
 const prefix = /\b(?:no|without|avoid|allergic to|allerg(?:y|ies)(?: to)?|exclude|bina)(?:\s*:\s*|\s+)(?:any\s+)?/g
@@ -76,7 +76,15 @@ export function interpret(source: string, user: Profile) {
   const text = source.toLowerCase().replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/biryanis/g,'biryani')
     .replace(/dessert\b|sweets?\b|meetha\b/g,'desserts').replace(/(?:teekha|tikha)/g,'spicy')
     .replace(/\b(?:dosaah|dosaas?|dosae)\b/g,'dosa').replace(/\bidl(?:y|ies)\b/g,'idli')
-    .replace(/\b(?:panir|panner)\b/g,'paneer').replace(/\bbiriyani\b/g,'biryani')
+    .replace(/\b(?:panir|panner|paneeer)\b/g,'paneer').replace(/\b(?:biriyani|biryanee|briyani)\b/g,'biryani')
+    .replace(/\b(?:masalaa|masla)\b/g,'masala').replace(/\b(?:chiken|chikcen)\b/g,'chicken')
+    .replace(/\b(?:moongfali|mungfali|singdana|kaju|badam|pista|akhrot|doodh|anda|ande) ke bina\b/g,s=>'without '+s.split(' ')[0])
+    .replace(/मूंगफली|मूँगफली/g,' peanut ').replace(/दूध/g,' milk ').replace(/काजू/g,' cashew ')
+    .replace(/बिना/g,' without ').replace(/एलर्जी/g,' allergy ').replace(/बजट/g,' budget ')
+    .replace(/इडली/g,' idli ').replace(/पनीर/g,' paneer ').replace(/मसाला डोसा/g,' masala dosa ')
+    .replace(/तीखा/g,' spicy ').replace(/शाकाहारी/g,' vegetarian ').replace(/जैन/g,' jain ')
+    .replace(/और/g,' and ').replace(/दो प्लेट/g,' two plates ').replace(/एक प्लेट/g,' one plate ')
+    .replace(/मिनट/g,' minutes ').replace(/रुपये|रुपए/g,' rupees ').replace(/\s+/g,' ').trim()
     .replace(/\bhalka\b/g,'light').replace(/\b(\d+)\s*(?:rupaye|rupees?)?\s*se (?:zyada|jada) nahi\b/g,'max $1')
     .replace(/\b(\d+)\s*(?:rupaye|rupees?)?\s*ke (?:andar|ander)\b/g,'within $1')
     .replace(/\b(?:bilkul )?kam mirch\b/g,'mild').replace(/\b(?:kuch )?batao\b/g,'suggest')
@@ -119,6 +127,8 @@ export function interpret(source: string, user: Profile) {
   const query = shop ?? dish
   const blocked = [...user.allergens, ...excluded]
   let refusal = ''
+  if (/[\u0900-\u097f]/.test(source) && /नहीं|मत |नही |न डाल/.test(source) && list.items.length)
+    refusal = 'I need to verify what to exclude. Please name the ingredient using “without” or “bina”.'
   if (!shop && /\bfrom\s+[a-z]/.test(text)) refusal = 'I need the full restaurant name and number to check that location.'
   if (/\b(vegan|kosher|halal)\b/.test(text)) refusal = "I can't verify that dietary requirement from this menu."
   if (unknown)

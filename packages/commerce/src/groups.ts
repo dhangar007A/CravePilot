@@ -11,8 +11,12 @@ export function group(pool:Pool, actor:string, request:GroupRequest) {
   return transaction(pool, async db => {
     const expired = 'This invitation is unavailable. Ask the host for a new link.'
     if (request.action === 'status') {
-      const row = await db.query('SELECT expires_at FROM group_invites WHERE owner_id=$1 AND expires_at>now()',[actor])
-      return {expires:row.rows[0]?.expires_at ?? null}
+      const row = await db.query(`SELECT c.revision,i.expires_at FROM carts c LEFT JOIN group_invites i
+        ON c.owner_id=i.owner_id AND i.expires_at>now() WHERE c.owner_id=$1 FOR SHARE OF c`,[actor])
+      const contributions = await db.query(`SELECT (array_agg(alias ORDER BY seq DESC))[1] AS alias,
+        count(*)::int AS quantity,sum(price)::int AS total FROM group_servings g
+        JOIN dishes d ON d.id=g.dish_id WHERE g.owner_id=$1 GROUP BY g.guest_id ORDER BY min(seq)`,[actor])
+      return {expires:row.rows[0]?.expires_at ?? null,revision:row.rows[0].revision,contributions:contributions.rows}
     }
     if (request.action === 'start' || request.action === 'stop') {
       const host = await readUser(db,actor,true)
@@ -42,17 +46,23 @@ export function group(pool:Pool, actor:string, request:GroupRequest) {
     requireRule(link && cart.restaurant_id && !cart.warnings.length,'NOT_FOUND',expired)
     const {max_total:_,...filters} = cart.constraints
     const menu = outputs.get_menu.parse(await catalogue(db,host,filters,cart.restaurant_id))
-    const dishes = menu.dishes.filter(d=>d.price <= friend.budget && d.price+cart.total <= cart.effective_budget
+    const spend = await db.query(`SELECT COALESCE(sum(price),0)::int AS total FROM group_servings g
+      JOIN dishes d ON d.id=g.dish_id WHERE g.owner_id=$1 AND g.guest_id=$2`, [owner,actor])
+    const my_total:number = spend.rows[0].total
+    const remaining=Math.max(0,Math.min(friend.budget-my_total,cart.effective_budget-cart.total))
+    const dishes = menu.dishes.filter(d=>d.price <= remaining
       && !blocked(friend,{},d,d.eta_minutes))
     if (request.action==='add') {
       requireRule(request.revision===cart.revision,'STALE_CART','The cart changed. Refresh the menu and try again.')
       requireRule(dishes.some(d=>d.id===request.dish_id),'NOT_FOUND','This dish is unavailable for the group.')
       const updated = await basket(db,host,{edit:{dish_id:request.dish_id,quantity:1,expected_revision:request.revision}})
+      await db.query('INSERT INTO group_servings(owner_id,guest_id,alias,dish_id) VALUES ($1,$2,$3,$4)',
+        [owner,actor,request.alias ?? 'Guest',request.dish_id])
       return {revision:updated.cart.revision}
     }
     return {
       restaurant:menu.restaurant.name,revision:cart.revision,expires:link.expires_at.toISOString(),
-      count:cart.lines.reduce((sum,l)=>sum+l.quantity,0),
+      count:cart.lines.reduce((sum,l)=>sum+l.quantity,0),my_total,remaining,
       dishes:dishes.map(({id,name,price,allergens,veg_type,spice_level})=>({id,name,price,allergens,veg_type,spice_level})),
     } satisfies GroupMenu
   })

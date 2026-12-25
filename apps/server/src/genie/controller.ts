@@ -2,6 +2,7 @@ import type { Cart, Profile, Input, Constraints } from '../../../../packages/con
 import { meal, mealAt } from '../../../../packages/contracts/src/index.js'
 import type { Card, Order, Reply, Turn, PickOption } from '../../../../packages/contracts/src/chat.js'
 import { compare, ordinal } from './choices.js'
+import {weather,weatherDishes} from './weather.js'
 import { interpret } from './intent.js'
 import { modelSearch } from './model.js'
 import type { Pool } from 'pg'
@@ -147,6 +148,14 @@ export function controller(pool:Pool, clock=Date.now) {
           return finish('clarify','I need a current choice. Which dish should I look for?')
         edit = { dish_id:dish, quantity:suggestion.quantity, expected_revision:suggestion.revision,
           constraints:suggestion.constraints,additional_items:suggestion.extra }
+      } else if (!turn.edit && suggestion?.options && /^(?:skip|hide|pass on) (?:the )?(?:first|second|third|option [123])(?: one| option)?[.! ]*$/.test(text)) {
+        const options=suggestion.options.filter((_,i)=>i!==index)
+        if (suggestion.revision!==cart.revision || !options.length || options.length===suggestion.options.length)
+          return finish('clarify','What should I look for instead?')
+        state.suggestion={...suggestion,dish:options[0]!.id,options}
+        result.options=options
+        result.suggestedRevision=cart.revision
+        return finish('status','Here are the remaining choices. The cart is unchanged.')
       } else if (!turn.edit && suggestion?.options && /^(?:(?:show me|something|anything|the) )?(?:cheaper|cheapest|faster|fastest|less spicy|milder)(?: one| option)?[?.! ]*$/.test(text)) {
         const field = /cheap/.test(text)?'total':/fast/.test(text)?'eta':'spice'
         const first=suggestion.options[0]!
@@ -230,12 +239,13 @@ export function controller(pool:Pool, clock=Date.now) {
         let query = intent.query
         const repeat = /\b(my usual|my favourite|my favorite|mera usual)\b/.test(text) ? 'usual'
           : /\b(same as last time|order again|last order again)\b/.test(text) ? 'last' : undefined
-        const recommend = browse || /\b(pick for me|what should i eat|ideas|surprise me)\b/.test(text)
+        const weatherPick=/\b(weather|mausam)\b/.test(text)
+        const recommend = browse || weatherPick || /\b(pick for me|what should i eat|ideas|surprise me)\b/.test(text)
         const period = meal.options.find(m=>text.includes(m)) ?? (recommend ? mealAt(clock()) : undefined)
         const preference = repeat ?? period
         let inferred = !!repeat || recommend
         const usePlanner = process.env.GENIE_ROUTING === 'full' || (!intent.clear && !query)
-        const localPick = repeat || /\b(right now|kya khaun|what should i eat)\b/.test(text) && recommend
+        const localPick = repeat || weatherPick || /\b(right now|kya khaun|what should i eat)\b/.test(text) && recommend
         if (!localPick && configuredOpenAI() && usePlanner && !intent.shop) {
           const plan = await budgetedPlan(pool,owner,turn.turn_id,message)
           if (plan) result.usage = plan.usage
@@ -325,6 +335,16 @@ export function controller(pool:Pool, clock=Date.now) {
         if (inferred || browse) {
           const candidates = intent.shop ? [{...match,dishes:[item]}] :
             search.restaurants.filter(r=>!cart.restaurant_id || r.restaurant.id===cart.restaurant_id)
+          if(weatherPick && !repeat) {
+            const conditions=await weather(profile.city)
+            intro+=conditions?'It’s '+conditions+' in '+profile.city+'. ':'Weather unavailable. '
+            if(conditions && conditions!=='moderate' && sort==='match') {
+              const fits=weatherDishes[conditions]
+              const choices=candidates.flatMap(hit=>hit.dishes.map(d=>({...hit,dishes:[d]})))
+              choices.sort((a,b)=>Number(fits.test(b.dishes[0]!.name))-Number(fits.test(a.dishes[0]!.name)))
+              candidates.splice(0,candidates.length,...choices)
+            }
+          }
           const options=compare(candidates,quantity,sort)
           const best=options[0]!
           state.suggestion = { dish:best.id, quantity, constraints:rules, revision:cart.revision,options }

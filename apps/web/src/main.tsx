@@ -4,7 +4,7 @@ import {
   ArrowUp, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock3, History, Leaf,
   MapPin, Mic, Minus, Pencil, Plus, RotateCcw, ShieldCheck, ShoppingBag, SlidersHorizontal,
   Sparkles, Square, Trash2, UserRound, Volume2, VolumeOff, X, Zap, Flame, WandSparkles,
-  Soup, Citrus, Pizza, Cherry,
+  Soup, Citrus, Pizza, Cherry, CloudSun,
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/fraunces/wght-italic.css'
@@ -17,6 +17,7 @@ import { api, stream } from './api'
 import { Account, Dialog, dietNames } from './account'
 import { Bag, Genie } from './art'
 import { Invite, Join } from './group'
+import { Delivery, type DeliveryEvent } from './delivery'
 
 const choices = [
   ['Masala dosa', 'Order a masala dosa'],
@@ -29,6 +30,7 @@ const shortcuts = [
   [Zap, 'In 30 minutes', 'I want a meal in 30 minutes'],
   [WandSparkles, 'Meal idea', 'What should I eat right now?'],
   [History, 'My usual', 'Suggest my usual'],
+  [CloudSun, 'Weather pick', 'Suggest a meal for the weather'],
 ] as const
 const labels:Record<string,string> = {
   view_cart:'Checking your cart', search_restaurants:'Finding matching dishes', get_menu:'Checking the menu',
@@ -38,6 +40,7 @@ const labels:Record<string,string> = {
 const statusLabel = (v: string) => v.replaceAll('_',' ').toLowerCase()
 type Send = (text: string, edit?: Turn['edit']) => void
 type HistoryItem = { restaurant:string, order_id:string, status:string, total:number, placed_at:string }
+type Taste = {deliveries:number,spend:number|null,cuisine:string|null,restaurant:string|null,spice:number|null}
 
 function tilt(event:PointerEvent<HTMLButtonElement>) {
   const card = event.currentTarget
@@ -87,6 +90,7 @@ function Options({options,send,active}:{options:PickOption[],send:Send,active:bo
       <b>{p.quantity} × {p.name}</b>
       <small>{p.restaurant}</small>
       <div className="facts">★ {p.rating} · {p.eta} min · Spice {p.spice}/5</div>
+      {i>0 && <small className="diff">{p.total===options[0]!.total?'Same price':'₹'+Math.abs(p.total-options[0]!.total)+(p.total<options[0]!.total?' less':' more')} · {p.eta===options[0]!.eta?'same ETA':Math.abs(p.eta-options[0]!.eta)+' min '+(p.eta<options[0]!.eta?'faster':'slower')} than #1</small>}
       <small>{statusLabel(p.diet)} · {p.allergens.length ? 'Lists '+p.allergens.map(statusLabel).join(', ') : 'No listed allergens'}</small>
       {active && <button className="primary" onClick={()=>send('Add option '+(i+1))}>
         <Plus size={15}/>{i===0?'Add this':'Add option '+(i+1)}
@@ -153,7 +157,8 @@ function CartPanel({cart, send, busy, edit, profile, close, refresh}:{
       <OrderLimits cart={cart} profile={profile}/>
       {cart.warnings.map(w=><p key={w} role="alert">{statusLabel(w)}</p>)}
       <button disabled={busy} className="primary" onClick={()=>{close();send('Review cart')}}>Review order <ArrowUpRight size={17}/></button>
-      <Invite revision={cart.revision} busy={busy} refresh={refresh}/>
+      <progress className="spending" aria-label="Budget used" max={cart.effective_budget} value={cart.total}/>
+      <Invite revision={cart.revision} total={cart.total} busy={busy} refresh={refresh}/>
       </section>}
     <section className="prefs">
       <div className="row"><b><SlidersHorizontal size={17}/>Saved preferences</b><button onClick={edit} aria-label="Edit preferences"><Pencil size={14}/> Edit</button></div>
@@ -185,7 +190,11 @@ function App() {
   const [live, working] = useState('')
   const [error, warn] = useState('')
   const [history, orders] = useState<HistoryItem[]>([])
-  const [status, update] = useState<Record<string,string>>({})
+  const [taste,remember]=useState<Taste>()
+  const [status, update] = useState<Record<string,DeliveryEvent[]>>({})
+  const [online,connect]=useState(false)
+  const [language,languageChange]=useState('en-IN')
+  const [reset,resetMemory]=useState(false)
   const [voice, speak] = useState(false)
   const [mic, listen] = useState<SpeechInput>()
   const end = useRef<HTMLDivElement>(null)
@@ -212,9 +221,14 @@ function App() {
   useEffect(()=>{
     if (!profile) return
     const events = new EventSource('/api/events')
+    events.onopen=()=>connect(true)
+    events.onerror=()=>connect(false)
     events.onmessage = event => {
-      const {order_id,status} = JSON.parse(event.data)
-      update(old=>({...old,[order_id]:status}))
+      const {order_id,status,at} = JSON.parse(event.data)
+      update(old=>{
+        const previous=old[order_id]??[]
+        return previous.some(e=>e.status===status)?old:{...old,[order_id]:[...previous,{status,at}]}
+      })
       orders(old=>old.map(item=>item.order_id===order_id?{...item,status}:item))
     }
     return ()=>events.close()
@@ -261,12 +275,11 @@ function App() {
     const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition
     if(!Recognition){warn('Speech input isn’t available in this browser. Please type instead.');return}
     const rec = new Recognition()
-    rec.lang='en-IN'
+    rec.lang=language
     rec.onend=()=>listen(undefined)
     rec.onerror=()=>warn('Microphone unavailable. Check permissions or type instead.')
     rec.onresult=e=>write(e.results[0][0].transcript)
-    rec.start()
-    listen(rec)
+    try {rec.start();listen(rec)} catch {warn('Could not start the microphone. Please type instead.')}
   }
   if(!profile || !cart) return <div className="loading" role="status"><Genie/>{error || 'Opening Genie…'}
     {error && <button className="primary" onClick={()=>{warn('');void load()}}>Try again</button>}</div>
@@ -277,7 +290,10 @@ function App() {
       <div className="divider"/>
       <button className="location" onClick={preferences}><MapPin size={17}/>{profile.city}<ChevronDown size={15}/></button>
       <div className="spacer"/>
-      <button className="orderButton" onClick={async()=>{try{orders(await api('orders'));modal('orders')}catch(err){guard(err)}}} aria-label="Order history"><History size={19}/><span>Orders</span></button>
+      <button className="orderButton" onClick={async()=>{try{
+        const [receipts,memory]=await Promise.all([api<HistoryItem[]>('orders'),api<Taste>('memory')])
+        orders(receipts);remember(memory);resetMemory(false);modal('orders')
+      }catch(err){guard(err)}}} aria-label="Order history"><History size={19}/><span>Orders</span></button>
       {!count && <button className="mobile icon" onClick={()=>modal('cart')} aria-label="View cart"><ShoppingBag size={20}/></button>}
       <button className="profile" aria-label={email?'Account':'Sign in'} onClick={()=>modal(email?'preferences':'login')}>{email ? email.charAt(0).toUpperCase() : <UserRound size={19}/>}<span>{email?'Account':'Sign in'}</span></button>
     </div></header>
@@ -294,32 +310,35 @@ function App() {
           {messages.map(({message,result:r},i)=>{
             const current = i===messages.length-1
             const order = r.order
-            const orderState = order && (status[order.order_id] || order.status)
             return <article key={i}><div className="bubble">{message}</div>
             <div className="answer"><Genie small/><div>
               {r.calls.length>0 && <details className="trace"><summary>{r.calls.length} tool call{r.calls.length===1?'':'s'}</summary>
                 {r.calls.map((t,k)=><div key={k}><code>{t.name}</code><span>{t.detail} · {t.ms} ms</span></div>)}</details>}
               <p aria-live={current?'polite':'off'}>{current && busy && live ? live : r.text}</p>
+              {/\b(weather|mausam)\b/i.test(message) && r.options && <small><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">City weather by Open-Meteo</a></small>}
               {r.options?.length ? <Options options={r.options} send={send} active={current && !busy && r.suggestedRevision===cart.revision}/> :
                 current && !busy && r.suggestedRevision===cart.revision &&
                 <button className="primary" onClick={()=>send('Add this')}><Plus size={16}/>Add this</button>}
               {r.card&&<Approval card={r.card} send={send} profile={profile} active={current && !busy && cart.revision===r.card.cart.revision}/>}
               {current && !busy && r.card && cart.revision!==r.card.cart.revision &&
                 <div className="changed" role="status">{count ? <>Your cart changed. <button className="link" onClick={()=>send('Review cart')}>Review new total · ₹{cart.total}</button></> : 'Your cart is now empty.'}</div>}
-              {order && orderState && <div className="tracking" role="status"><Clock3 size={17}/><b>{statusLabel(orderState)}</b>
-                {current && ['PLACED','ACCEPTED'].includes(orderState)&&<button className="link" onClick={()=>send('Cancel my order')}>Cancel order</button>}</div>}
+              {order && <Delivery order={order} events={status[order.order_id]??[]} online={online} send={current&&!busy?send:undefined}/>}
             </div></div></article>
           })}
           <div ref={end}/>
         </div>}
         </div>
         <footer>
+          {mic && <div role="status" className="listening">Listening · {language==='hi-IN'?'Hindi':'English'} · Review text before sending</div>}
           {count>0 && <button className="mobile basketBar" onClick={()=>modal('cart')} aria-label="View cart">
             <ShoppingBag size={16}/>View cart · {count} {count===1?'item':'items'}<strong>₹{cart.total}</strong><ArrowUpRight size={16}/>
           </button>}
           {error && <div className="notice" role="alert">{error}<button onClick={()=>warn('')} aria-label="Dismiss"><X size={15}/></button></div>}
           <form className="composer" onSubmit={e=>{e.preventDefault();void send(text)}}>
             <input ref={input} aria-label="Message Genie" maxLength={1000} placeholder={mic?'Listening…':'Ask Genie for a meal…'} value={text} onChange={e=>write(e.target.value)}/>
+            <select className="speechLanguage" aria-label="Voice language" disabled={!!mic} value={language} onChange={e=>languageChange(e.target.value)}>
+              <option value="en-IN">EN</option><option value="hi-IN">हिं</option>
+            </select>
             <button type="button" className="icon" aria-label={mic?'Stop listening':'Voice input'} onClick={record}>{mic?<Square fill="currentColor"/>:<Mic/>}</button>
             <button className="send" aria-label="Send message" disabled={busy || !text.trim()}><ArrowUp size={22}/></button>
           </form>
@@ -334,8 +353,17 @@ function App() {
       window.history.replaceState(null,'',location.pathname);modal('')
     }}/>}
     {(dialog==='login' || dialog==='preferences') && <Account email={email} initial={profile} auth={dialog==='login'} close={()=>modal(invite?'join':'')} refresh={()=>location.reload()}/>}
-    {dialog==='orders'&&<Dialog title="Order history" close={()=>modal('')}>
-      {history.some(o=>o.status==='DELIVERED')&&<div className="actions">
+    {dialog==='orders'&&<Dialog title="Order history" close={()=>{modal('');resetMemory(false)}}>
+      {!!taste?.deliveries && <section className="groupSummary">
+        <b>From {taste.deliveries} {taste.deliveries===1?'delivery':'deliveries'}</b>
+        <small>Most frequent cuisine · {taste.cuisine}</small>
+        <small>Most visited · {taste.restaurant}</small>
+        <small>Mean spend ₹{taste.spend} · Average spice {taste.spice}/5</small>
+        <button className="link" disabled={busy} onClick={async()=>{
+        if(!reset){resetMemory(true);return}
+        try{await api('memory',undefined,'DELETE');location.reload()}catch(err){modal('');guard(err)}
+      }}>{reset?'Confirm reset · Receipts will stay in history':'Reset recommendation memory'}</button></section>}
+      {!!taste?.deliveries&&<div className="actions">
         <button disabled={busy} className="primary" onClick={()=>{modal('');send('Suggest my usual')}}>My usual</button>
         <button disabled={busy} className="secondary" onClick={()=>{modal('');send('Same as last time')}}>Last delivery</button>
       </div>}

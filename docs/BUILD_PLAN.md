@@ -24,6 +24,8 @@ The [official deadline](https://acciojob.com/aiopen/rules) is **26 December 2026
 
 ## 25 December · Verify and submit
 
+- [x] **Phase 2 first release candidate.** Checked the archive, type checks, 10 unit tests, 37 integration results, all 10 local Chrome scenarios, the dashboard generator and an explicit weather pick. Verified idempotent migration 005, cumulative guest budgets, an editable voice transcript using a recognition stub, and reset without receipt deletion. The 360 px simulated delivery check used the live weather provider. See [remaining Phase 2 work](ROADMAP.md#phase-2--product-and-operations).
+
 - [x] **[Phase 1 ordering work](ROADMAP.md)** — Added combined search and atomic cart additions, numbered selection, Hinglish edits, ranked comparisons and extra rollback checks. Local `npm run typecheck`, `npm test` (10), `npm run test:integration` (34 results), nine browser scenarios and `scripts/smoke.mjs --safety` passed. The 40-case local evaluation retained 34 successes with zero detected violations. The Neon test project remains pending connector access.
 
 - [x] **Welcome screen and README, 24 December.** New food cards, pointer tilt, reduced-motion and keyboard checks. Local `npm run typecheck`, `npm test` and seven Chrome scenarios passed. Reviewed widths 320, 360, 768 and 1280. README includes the welcome screen, checkout image and mobile view.

@@ -1,23 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Copy, Plus, UsersRound } from 'lucide-react'
 import type { Cart, Profile } from '../../../packages/contracts/src/index'
-import type { GroupMenu, GroupRequest } from '../../../packages/contracts/src/group'
+import type { GroupMenu, GroupRequest, GroupStatus } from '../../../packages/contracts/src/group'
 import { api } from './api'
 import { Dialog, dietNames } from './account'
 
 const group = <T,>(body:GroupRequest)=>api<T>('group',body)
 const time = (expires:string)=>new Date(expires).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})
 
-export function Invite({revision,busy,refresh}:{revision:number,busy:boolean,refresh:(c:Cart)=>void}) {
+export function Invite({revision,total,busy,refresh}:{revision:number,total:number,busy:boolean,refresh:(c:Cart)=>void}) {
   const [expires,setExpires] = useState<string|null>(null)
   const [url,setUrl] = useState('')
   const [open,show] = useState(false)
   const [pending,wait] = useState(false)
   const [notice,say] = useState('')
+  const [split,showSplit]=useState<GroupStatus>()
   useEffect(()=>{
     let active=true
-    void group<{expires:string|null}>({action:'status'}).then(r=>{
-      if(active) setExpires(r.expires)
+    void group<GroupStatus>({action:'status'}).then(r=>{
+      if(active) {setExpires(r.expires);showSplit(r)}
     }).catch(()=>{})
     return ()=>{active=false}
   },[pending,revision])
@@ -44,7 +45,13 @@ export function Invite({revision,busy,refresh}:{revision:number,busy:boolean,ref
       if(!start) show(false)
     } catch(err) {say((err as Error).message)} finally {wait(false)}
   }
+  const guests=split?.revision===revision?split.contributions:[]
   return <>
+    {!!guests.length && <section className="split" aria-label="Group spending">
+      <b>Group spending</b>
+      <div className="row"><span>You</span>₹{total-guests.reduce((n,g)=>n+g.total,0)}</div>
+      {guests.map((g,i)=><div className="row" key={i}><span>{i+1}. {g.alias} · {g.quantity}×</span>₹{g.total}</div>)}
+    </section>}
     <button className="groupInvite" disabled={busy} onClick={()=>show(true)}><UsersRound size={17}/>
       {expires?'Group open · Manage link':'Invite friends'}</button>
     {open&&<Dialog title="Group order" close={()=>show(false)}>
@@ -71,16 +78,29 @@ export function Join({invite,profile,close,edit}:{invite:string,profile:Profile,
   const [menu,setMenu]=useState<GroupMenu>()
   const [notice,say]=useState('')
   const [busy,wait]=useState(false)
+  const [alias,setAlias]=useState('')
   async function load() {
     try {setMenu(await group<GroupMenu>({action:'menu',invite}))}
     catch(err){setMenu(undefined);say((err as Error).message)}
   }
   useEffect(()=>{void load()},[invite])
+  useEffect(()=>{
+    if(!menu || busy) return
+    let active=true
+    const timer=setInterval(async()=>{
+      if(document.hidden) return
+      try {
+        const next=await group<GroupMenu>({action:'menu',invite})
+        if(active && next.revision>menu.revision) setMenu(next)
+      } catch {if(active) say('Refresh to check whether sharing is still open.')}
+    },12000)
+    return ()=>{active=false;clearInterval(timer)}
+  },[menu,busy,invite])
   async function add(dish:GroupMenu['dishes'][number]) {
     if(!menu || busy) return
     wait(true)
     try {
-      await group({action:'add',invite,dish_id:dish.id,revision:menu.revision})
+      await group({action:'add',invite,dish_id:dish.id,revision:menu.revision,...(alias.trim()?{alias:alias.trim()}:{})})
       say('Added '+dish.name+' to the group cart.')
     } catch(err){say((err as Error).message)}
     await load()
@@ -91,7 +111,9 @@ export function Join({invite,profile,close,edit}:{invite:string,profile:Profile,
       {menu&&<>
         <div className="groupSummary"><b>{menu.restaurant}</b>
           <small>{menu.count} in cart · Open until {time(menu.expires)}</small></div>
-        <p>Choose one dish at a time. Your host reviews and places the order.</p>
+        <div className="row"><b>Your items · ₹{menu.my_total}</b><small>₹{menu.remaining} available</small></div>
+        <label>Nickname for the host (optional)<input maxLength={30} placeholder="Guest" value={alias} onChange={e=>setAlias(e.target.value)}/></label>
+        <p>Only your host can place the order. They can see your nickname and subtotal.</p>
         <button className="secondary" onClick={edit}>Check preferences · {dietNames[profile.diet]}</button>
       </>}
       <strong role="status">{notice || (!menu?'Loading invitation…':'')}</strong>

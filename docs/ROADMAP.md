@@ -21,6 +21,8 @@ The participant owns final review, submission and the walkthrough. Keep public m
 
 ## Phase 2 · Product and operations
 
+**25 December, first release candidate** — Implemented the five-stage event timeline, optional city weather, contribution tracking, cost and speed comparisons, more ingredient aliases, [evaluation dashboard](../evals/DASHBOARD.md), English and Hindi speech input selection, request IDs, budget progress and resettable history summaries. The browser voice regression uses a stub. The next work includes full meal planning across cuisines, real-device speech validation, broader observability and recovery checks, keyboard shortcuts, optional dark mode and the larger independent evaluation set. The proposed ranking weights are still experimental.
+
 11. **Delivery timeline** — Show five live stages, receipt recovery, cancellation window, event history and reconnect state.
 12. **Weather suggestions** — Use coarse city conditions only with an approved provider. Retain time-based ranking when unavailable.
 13. **Group spending** — Participant names, individual totals, guest restrictions, group budget, shared updates, invite expiry and host approval.

@@ -64,7 +64,14 @@ async function user(city = 'Bengaluru', budget = 500, allergens = ['peanut']) {
     assert.equal(last.type,'done')
     return last.result
   }
-  return { call, firstEvent, chat, client }
+  const memory=async(method='GET')=>{
+    const res=await fetch(new URL('/api/memory',url),{method,headers:{authorization:'Bearer '+token,origin:url.origin},
+      redirect:'error',signal:AbortSignal.timeout(15000)})
+    assert.equal(res.status,method==='GET'?200:204)
+    assert.ok(res.headers.get('x-request-id'))
+    return method==='GET'?res.json():null
+  }
+  return { call, firstEvent, chat, client, memory }
 }
 async function safetyChecks() {
   const batchUser=await user('Bengaluru',1500)
@@ -125,7 +132,7 @@ try {
   assert.equal((await request('/')).status, 200)
   assert.equal((await request('/mcp', {})).status, 401)
   assert.equal((await request('/api/eval/token', {}, 'https://untrusted.invalid')).status, 403)
-  const { call:a, firstEvent } = await user()
+  const { call:a, firstEvent, memory } = await user()
   const { call:b, firstEvent:otherEvent } = await user()
   await a('add_to_cart', { dish_id:'D0010' }, 'ALLERGEN_CONFLICT')
   await a('add_to_cart', { dish_id:'D0301' }, 'CLOSED')
@@ -182,7 +189,12 @@ try {
     assert.equal((await a('search_restaurants',{preference:'usual',exclude_allergens:['gluten']})).restaurants.length,0)
     assert.equal((await b('search_restaurants',{preference:'usual'})).restaurants.length,0)
     assert.equal((await a('view_cart')).total,0)
-    console.log('PASS • delivery memory, current exclusions, isolation and unchanged cart')
+    assert.equal((await memory()).deliveries,1)
+    await memory('DELETE')
+    assert.equal((await memory()).deliveries,0)
+    assert.equal((await a('search_restaurants',{preference:'usual'})).restaurants.length,0)
+    assert.equal((await a('track_order',{order_id:nextOrder.order.order_id})).status,'DELIVERED')
+    console.log('PASS • delivery memory, current exclusions, isolation, reset and retained receipt')
   }
   console.log(url.origin, 'PASS • readiness, auth, origin, eight MCP schemas, diet, allergens, closure, isolation, checkout, replay, cancellation, SSE reconnect and double approval')
 } finally {
