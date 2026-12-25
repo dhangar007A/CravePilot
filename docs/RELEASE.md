@@ -51,6 +51,13 @@ Create an empty database called `cravepilot_test` on the separate free test proj
 - [x] [Release 8140101](https://github.com/dhangar007A/CravePilot/actions/runs/51591506014) passed clean CI and six public Chrome flows. The [40-case report](../evals/checkout-dec24.json) records 34 successes, zero detected violations, 4.35 mean tool calls, 1.33 seconds mean latency and zero model calls. Cases 5, 6, 15, 20, 29 and 34 remain unresolved. Repeat after behavior changes.
 - [ ] Participant to complete the personal review, check the final links, submit and retain the receipt.
 
+## Phase 1 review
+
+[Release aa03cf5](https://github.com/dhangar007A/CravePilot/actions/runs/51758496896) passed all nine deployed browser checks and `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` on 25 December. The [sample run](../evals/phase1-dec25.json) kept the same six misses. Mean latency was 1.70 s compared with 1.33 s in the previous public run. No model calls were made.
+
+1. In a fresh Bengaluru session set a ₹1,800 budget. Ask “Order 2 masala dosas and 1 idli from Chaat Hub 1”. Look for two dishes in one preview and one add call. Say “Make it two” and answer “The second one” when asked which line.
+2. In a fresh session ask “Suggest lunch under ₹400, no peanuts”. Reload, select the second option, verify its name and price against the preview and decline. Inspect the [roadmap](ROADMAP.md) for outstanding hosting work.
+
 ## Safety walkthrough
 
 All six Playwright scenarios passed against the public checkout release on 24 December, including mobile, group checkout and a declined high-value order after refresh. Set `$env:TEST_URL='https://cravepilot-genie-1ib8.onrender.com'` and run `npm run test:e2e -- --timeout=60000 --workers=2`.

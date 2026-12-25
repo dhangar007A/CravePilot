@@ -4,7 +4,7 @@ The participant owns final review, submission and the walkthrough. Keep public m
 
 ## Phase 1 · Ordering reliability
 
-**25 December status** — Items 1–9 are implemented with local test coverage. The bounded parser supports named dishes in the supplied catalogue and common English and Hinglish phrasing. The SDK smoke test uses a separate HTTP client. Manual Inspector review remains available in the [README](../README.md#connect-an-mcp-client). Item 10 is open. An isolated Neon Free trial is authorized, with no production switch or account transfer.
+**25 December status** — Items 1–9 are live on [release aa03cf5](https://github.com/dhangar007A/CravePilot/actions/runs/51758496896). All nine public browser scenarios and the external SDK smoke test passed. [Public evaluation](../evals/phase1-dec25.json) recorded 34/40 successes and zero detected violations. The bounded parser supports named catalogue dishes and common English and Hinglish phrasing. Manual Inspector instructions are in the [README](../README.md#connect-an-mcp-client). Item 10 remains open pending Neon access. Only an isolated Neon Free test is authorized. A production switch or account transfer needs a separate decision.
 
 | # | Work | Acceptance check |
 | --- | --- | --- |

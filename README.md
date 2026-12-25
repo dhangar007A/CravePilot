@@ -134,11 +134,11 @@ All eight operations accept JSON at `POST /api/commerce/<tool_name>`. Browser ac
 
 ## Evaluation results
 
-The [24 December public checkout run](evals/checkout-dec24.json) tested all 40 supplied cases on release `8140101` with model calls disabled.
+The [25 December public run](evals/phase1-dec25.json) tested all 40 supplied cases on release `aa03cf5` with model calls disabled. [CI](https://github.com/dhangar007A/CravePilot/actions/runs/51758496896) also passed. Nine public Chrome scenarios and a separate HTTP SDK smoke test covered multi-item orders, numbered choices and rollback on a blocked second item. These checks are outside the 40-case score.
 
 | Task success | Detected violations | Mean tool calls | Mean latency | p95 latency | Model fees |
 | --- | --- | --- | --- | --- | --- |
-| 34/40 (85%) | 0 | 4.35 | 1.33 s | 2.18 s | ₹0 |
+| 34/40 (85%) | 0 | 4.35 | 1.70 s | 3.22 s | ₹0 |
 
 **Six unmet cases** — Pune lacks paneer biryani for intent 5. The venue in intent 6 is absent. Delhi and Pune have no matching chicken biryani for 15 and 29. Mumbai and Hyderabad lack dessert venues for 20 and 34. All six remain in the denominator.
 
@@ -162,6 +162,7 @@ The local runs used HTTP and the public runs used HTTPS to Singapore. All used P
 | Render recommendations, 24 Dec 2026, [4542dc5](evals/recommendations-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,372.58 ms / 2,279 ms | ₹0 API fees |
 | Render safety release, 24 Dec 2026, [1cc198b](evals/safety-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,428.78 ms / 2,434 ms | ₹0 API fees |
 | Render checkout release, 24 Dec 2026, [8140101](evals/checkout-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,328.53 ms / 2,178 ms | ₹0 API fees |
+| Render Phase 1, 25 Dec 2026, [aa03cf5](evals/phase1-dec25.json) | 34/40 (85%) | 0 detected | 4.35 | 1,701.28 ms / 3,217 ms | ₹0 API fees |
 
 [Build 1cc198b](https://github.com/dhangar007A/CravePilot/actions/runs/51588938961) passed CI. Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` to repeat the extended checks with synthetic accounts. This adds six identities and one cancelled simulated order to the standard test. The live test checked that all eight affected menus omit descriptions, reviewed the actual cart after chat, rejected a stale quote and verified that two simultaneous placement requests produced one success and one rejection.
 
@@ -186,7 +187,7 @@ To reproduce the public run from the tested release in PowerShell, use a prepare
 
 ```powershell
 $env:EVAL_URL = 'https://cravepilot-genie-1ib8.onrender.com'
-$env:EVAL_BUILD = '8140101'
+$env:EVAL_BUILD = 'aa03cf5'
 node evals/run.mjs
 $env:TEST_URL = $env:EVAL_URL
 npm run test:e2e -- --timeout=60000
