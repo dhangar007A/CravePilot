@@ -9,7 +9,7 @@ import {
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/fraunces/wght-italic.css'
 import './style.css'
-import type { Card, Message, Reply, Turn } from '../../../packages/contracts/src/chat'
+import type { Card, Message, Reply, Turn, PickOption } from '../../../packages/contracts/src/chat'
 import type { Cart, Profile } from '../../../packages/contracts/src/index'
 import { mealAt } from '../../../packages/contracts/src/index'
 import { tighten } from '../../../packages/commerce/src/policy'
@@ -78,6 +78,21 @@ function Welcome({send}: { send: Send }) {
     <div className="shortcuts">{shortcuts.map(([Icon, name, text])=><button key={name} onClick={()=>send(text)}><Icon size={16}/>
       {name==='Meal idea'?meal.charAt(0).toUpperCase()+meal.slice(1)+' pick':name}</button>)}</div>
   </section>
+}
+
+function Options({options,send,active}:{options:PickOption[],send:Send,active:boolean}) {
+  return <ol className="choices" aria-label="Meal choices">
+    {options.map((p,i)=><li key={p.id}>
+      <div className="row"><small>{i+1} · {p.reason}</small><strong>₹{p.total}</strong></div>
+      <b>{p.quantity} × {p.name}</b>
+      <small>{p.restaurant}</small>
+      <div className="facts">★ {p.rating} · {p.eta} min · Spice {p.spice}/5</div>
+      <small>{statusLabel(p.diet)} · {p.allergens.length ? 'Lists '+p.allergens.map(statusLabel).join(', ') : 'No listed allergens'}</small>
+      {active && <button className="primary" onClick={()=>send('Add option '+(i+1))}>
+        <Plus size={15}/>{i===0?'Add this':'Add option '+(i+1)}
+      </button>}
+    </li>)}
+  </ol>
 }
 
 function OrderLimits({cart,profile}:{cart:Cart,profile:Profile}) {
@@ -285,7 +300,8 @@ function App() {
               {r.calls.length>0 && <details className="trace"><summary>{r.calls.length} tool call{r.calls.length===1?'':'s'}</summary>
                 {r.calls.map((t,k)=><div key={k}><code>{t.name}</code><span>{t.detail} · {t.ms} ms</span></div>)}</details>}
               <p aria-live={current?'polite':'off'}>{current && busy && live ? live : r.text}</p>
-              {current && !busy && r.suggestedRevision===cart.revision &&
+              {r.options?.length ? <Options options={r.options} send={send} active={current && !busy && r.suggestedRevision===cart.revision}/> :
+                current && !busy && r.suggestedRevision===cart.revision &&
                 <button className="primary" onClick={()=>send('Add this')}><Plus size={16}/>Add this</button>}
               {r.card&&<Approval card={r.card} send={send} profile={profile} active={current && !busy && cart.revision===r.card.cart.revision}/>}
               {current && !busy && r.card && cart.revision!==r.card.cart.revision &&

@@ -33,9 +33,13 @@ Friends can share a cart, watch simulated deliveries and get suggestions based o
 
 The [rules](https://acciojob.com/aiopen/rules) require a working link through 31 January 2027. On 24 December Render reported that the current [free PostgreSQL instance](https://render.com/docs/free) expires **23 January 2027 at 09:52 IST**. The gap is unresolved.
 
-1. By 15 January, arrange an owner-approved free PostgreSQL instance that lasts through judging. Verify capacity, TLS and the absence of automatic charges. Keep the current service and database intact.
+1. Approval covers a separate Neon Free test project with synthetic records only. Verify the workspace plan is free before provisioning. No live switch, data transfer or paid upgrade is authorized. The hosting gap remains open.
 2. Test against an empty replacement using the migration and seed commands in [render.yaml](../render.yaml). Use a private test environment and synthetic orders. A fresh seed excludes accounts, carts, sessions and history. Get explicit approval for a reset or a protected transfer before switching.
 3. Keep the public URL. Replace the Blueprint database binding with a secret supplied through Render, never a committed URL. Confirm the plan remains free. Repeat `/health`, the SDK delivery test and the five Chrome flows. Restore the prior binding before expiry if validation fails. Check the public link again through 31 January.
+
+### Isolated database rehearsal
+
+Create an empty database called `cravepilot_test` on the separate free test project. Use a direct connection for the test role with TLS verification. Supply the connection only as `TEST_DATABASE_URL` in the test process environment and run `npm run test:integration`. The suite requires a `_test` database, creates a unique schema, applies migrations twice, seeds only catalogue records, generates synthetic accounts and removes its own schema afterwards. Keep `DATABASE_URL` and the live Render binding unchanged. A passing test still needs a separately authorized production plan.
 
 ## Repository and deployment
 

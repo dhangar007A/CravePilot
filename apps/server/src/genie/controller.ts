@@ -1,6 +1,7 @@
 import type { Cart, Profile, Input, Constraints } from '../../../../packages/contracts/src/index.js'
 import { meal, mealAt } from '../../../../packages/contracts/src/index.js'
-import type { Card, Order, Reply, Turn } from '../../../../packages/contracts/src/chat.js'
+import type { Card, Order, Reply, Turn, PickOption } from '../../../../packages/contracts/src/chat.js'
+import { compare, ordinal } from './choices.js'
 import { interpret } from './intent.js'
 import { modelSearch } from './model.js'
 import type { Pool } from 'pg'
@@ -12,8 +13,10 @@ import { blocked, CommerceError, tighten } from '../../../../packages/commerce/s
 export type State = {
   pending?: { card: Card, ref: string }, focus?: string, orderId?: string,
   uncertain?: string, lastQuestion?: string, revision?: number,
-  awaitingDish?: { constraints: Constraints, quantity: number },
-  suggestion?: { dish: string, quantity: number, constraints: Constraints, revision: number },
+  awaitingDish?: { constraints: Constraints, quantity: number, lineRevision?: number,
+    bundle?: {items:{name:string,quantity:number}[],revision:number,shop?:string} },
+  suggestion?: { dish: string, quantity: number, constraints: Constraints, revision: number, options?:PickOption[],
+    extra?:NonNullable<Input<'add_to_cart'>['additional_items']> },
 }
 const yes = /^(yes|yes please|confirm|confirm order|place it|haan|ha|han|haan ji|h[āa]n ji)[.! ]*$/i
 const no = /^(no|no thanks|decline|nahi|nahin|cancel|never mind|stop)[.! ]*$/i
@@ -23,6 +26,7 @@ export function controller(pool:Pool, clock=Date.now) {
   const secrets = new Map<string, string>()
   return async function respond(call: Call, emit: Emit, state: State, turn: Turn, profile: Profile, nextCard: string, owner:string): Promise<Reply> {
     const previous = state.pending
+    const previousRevision = state.revision
     const suggestion = state.suggestion
     const awaiting = state.awaitingDish
     delete state.suggestion
@@ -104,22 +108,68 @@ export function controller(pool:Pool, clock=Date.now) {
       if (!turn.edit && intent.refusal) return finish('refusal', intent.refusal)
       let rules = tighten(awaiting?.constraints ?? {}, intent.rules)
       let quantity = intent.explicitQuantity ? intent.quantity : awaiting?.quantity ?? 1
-      const set = /\b(make it|change it to|set to)\b/.test(text) || /^(?:do|teen|ek|\d+)\s+kar (?:do|dena)\b/.test(text)
+      let set = /\b(make it|change it to|set to)\b/.test(text) || /^(?:do|teen|ek|\d+)\s+kar (?:do|dena)\b/.test(text)
       const remove = /^(remove|delete|take out)\b/.test(text)
       const swap = /\b(swap|replace)\b/.test(text) || (cart.lines.length > 0 && /\b(less spicy|milder|kam spicy)\b/.test(text))
       const source = swap ? interpret(text.split(/\b(?:for|with|to)\b/)[0]!, profile).query : intent.query
       const namedLines = cart.lines.filter(line => source && line.name.toLowerCase().includes(source))
-      const target = !turn.edit && namedLines.length === 1 ? namedLines[0] :
+      const index = ordinal(text)
+      if (!turn.edit && (set || swap || remove) && index!==undefined &&
+          previousRevision!==undefined && previousRevision!==cart.revision) {
+        return finish('clarify','Your cart changed. Which dish should I edit in the updated cart?')
+      }
+      const draft=awaiting?.bundle
+      // Correct a quoted combination before it has been written to the cart.
+      if (!turn.edit && draft && set && index!==undefined && !intent.query) {
+        if (!draft.items[index] || draft.revision!==cart.revision || !intent.explicitQuantity)
+          return finish('clarify','Please repeat the full list with the quantities you want.')
+        intent.list.items=draft.items.map((it,i)=>i===index?{...it,quantity}:it)
+        intent.shop=draft.shop
+        set=false
+      }
+      const target = !turn.edit && index!==undefined ? cart.lines[index] :
+        !turn.edit && namedLines.length === 1 ? namedLines[0] :
         cart.lines.find(l => l.dish_id === (turn.edit?.dish_id ?? state.focus))
           ?? (cart.lines.length === 1 ? cart.lines[0] : undefined)
       let edit: Input<'add_to_cart'>
       let intro = ''
-      if (!turn.edit && suggestion && /^(add (it|this|that)|choose this)[.! ]*$/i.test(message)) {
-        edit = { dish_id:suggestion.dish, quantity:suggestion.quantity, expected_revision:suggestion.revision,
-          constraints:suggestion.constraints }
+      const select = /^(?:(?:add|choose|select|pick|take|order) )?(?:the )?(?:first|second|third|fourth|fifth|sixth|option \d+|choice \d+)(?: one| option| dish)?(?: please)?[.! ]*$/.test(text)
+      const pickFirst = /^(add (it|this|that)|choose this)[.! ]*$/i.test(message)
+      const browse = /\b(show me|suggest|recommend|find me|options|browse|compare|choices|kya khaun|batao)\b/.test(text)
+      if (!turn.edit && awaiting?.lineRevision!==undefined && select) {
+        if (!target || awaiting.lineRevision!==cart.revision)
+          return finish('clarify','I need a current cart line. Which dish should I change?')
+        edit={action:'set',dish_id:target.dish_id,quantity:awaiting.quantity,
+          constraints:rules,expected_revision:awaiting.lineRevision}
+      } else if (!turn.edit && (select || pickFirst)) {
+        const dish = select ? suggestion?.options?.[index ?? -1]?.id : suggestion?.dish
+        if (!dish || !suggestion || suggestion.revision!==cart.revision)
+          return finish('clarify','I need a current choice. Which dish should I look for?')
+        edit = { dish_id:dish, quantity:suggestion.quantity, expected_revision:suggestion.revision,
+          constraints:suggestion.constraints,additional_items:suggestion.extra }
+      } else if (!turn.edit && suggestion?.options && /^(?:(?:show me|something|anything|the) )?(?:cheaper|cheapest|faster|fastest|less spicy|milder)(?: one| option)?[?.! ]*$/.test(text)) {
+        const field = /cheap/.test(text)?'total':/fast/.test(text)?'eta':'spice'
+        const first=suggestion.options[0]!
+        const options=suggestion.options.filter(p=>p[field]<first[field]).sort((a,b)=>a[field]-b[field])
+        if (!options.length || suggestion.revision!==cart.revision) {
+          state.awaitingDish={constraints:suggestion.constraints,quantity:suggestion.quantity}
+          return finish('clarify','None of those options fits that change. What else should I search for?')
+        }
+        state.suggestion={...suggestion,dish:options[0]!.id,options}
+        result.options=options
+        result.suggestedRevision=cart.revision
+        return finish('status','These choices improve on the first pick. Choose one to add it.')
       } else if (turn.edit || set || remove || swap) {
+        if (!turn.edit && (index!==undefined && source && target?.dish_id!==namedLines[0]?.dish_id ||
+          !swap && intent.list.items.length>1 || remove && !source && index===undefined && !/^(remove|delete|take out) (it|this|that)[.! ]*$/.test(text)))
+          return finish('clarify','Which single cart line should I change?')
         if (!turn.edit && set && !swap && !intent.explicitQuantity)
           return finish('clarify', 'What quantity should I set?')
+        if (!turn.edit && set && !swap && !source && !target && cart.lines.length>1) {
+          state.awaitingDish={quantity,constraints:rules,lineRevision:cart.revision}
+          const choices=cart.lines.slice(0,6).map((l,i)=>(i+1)+'. '+l.name).join(', ')
+          return finish('clarify','Which item should have quantity '+quantity+'? '+choices)
+        }
         if (!turn.edit && source && (set || swap) && namedLines.length !== 1)
           return finish('clarify','Which item in your cart should I change?')
         if (!turn.edit && remove && intent.query && namedLines.length !== 1)
@@ -146,11 +196,41 @@ export function controller(pool:Pool, clock=Date.now) {
           edit = { dish_id: target.dish_id, expected_revision: turn.edit?.expected_revision ?? cart.revision,
             ...(amount ? { action: 'set', quantity: amount, constraints: rules } : { action: 'remove' }) }
         }
+      } else if (intent.list.ambiguous) {
+        state.awaitingDish={quantity:1,constraints:rules}
+        return finish('clarify','Which dishes and quantities should I use? List up to six, separated by commas.')
+      } else if (intent.list.items.length>1) {
+        const items=intent.list.items
+        const {max_total,...filters}=tighten(cart.constraints,rules)
+        const remaining=Math.min(cart.effective_budget,max_total ?? Infinity)-cart.total
+        const search=await call('search_restaurants',{...filters,limit:20,query:intent.shop,
+          dish_queries:items.map(i=>i.name)})
+        const offers=search.restaurants.filter(r=>(!cart.restaurant_id || r.restaurant.id===cart.restaurant_id)
+          && (!intent.shop || r.restaurant.name.toLowerCase()===intent.shop))
+          .map(r=>({...r,total:r.dishes.reduce((sum,d,i)=>sum+d.price*items[i]!.quantity,0)}))
+          .sort((a,b)=>a.total-b.total)
+        const offer=offers[0]
+        if (!offer || offer.total>remaining) {
+          state.awaitingDish={quantity:1,constraints:rules}
+          if (!offer) return finish('clarify','I couldn’t find all those dishes at one eligible restaurant. What revised list should I try?')
+          state.awaitingDish.bundle={items,revision:cart.revision,...(intent.shop?{shop:intent.shop}:{})}
+          return finish('clarify','The lowest combined price is ₹'+offer.total+' with ₹'+Math.max(0,remaining)+' available. Which quantity should I reduce? You can say “make the first one 1”.')
+        }
+        const lines=offer.dishes.map((d,i)=>({dish_id:d.id,quantity:items[i]!.quantity}))
+        if (browse) {
+          state.suggestion={dish:lines[0]!.dish_id,quantity:lines[0]!.quantity,extra:lines.slice(1),
+            constraints:rules,revision:cart.revision}
+          result.suggestedRevision=cart.revision
+          const summary=offer.dishes.map((d,i)=>items[i]!.quantity+' × '+d.name).join(', ')
+          return finish('status',offer.restaurant.name+' can serve '+summary+' for ₹'+offer.total+'. Say “add this” to add the whole list.')
+        }
+        edit={...lines[0]!,additional_items:lines.slice(1),expected_revision:cart.revision,constraints:rules}
+        intro='I found the full list at '+offer.restaurant.name+'. '
       } else {
         let query = intent.query
         const repeat = /\b(my usual|my favourite|my favorite|mera usual)\b/.test(text) ? 'usual'
           : /\b(same as last time|order again|last order again)\b/.test(text) ? 'last' : undefined
-        const recommend = /\b(suggest|recommend|pick for me|what should i eat|kya khaun|ideas|surprise me)\b/.test(text)
+        const recommend = browse || /\b(pick for me|what should i eat|ideas|surprise me)\b/.test(text)
         const period = meal.options.find(m=>text.includes(m)) ?? (recommend ? mealAt(clock()) : undefined)
         const preference = repeat ?? period
         let inferred = !!repeat || recommend
@@ -206,7 +286,9 @@ export function controller(pool:Pool, clock=Date.now) {
         const max_price = Math.floor(remaining / quantity)
         if (max_price <= 0) return finish('refusal', 'Your basket is already at its limit. You can edit it or review your budget.')
         const { max_total: _cap, ...filters } = tighten(cart.constraints, rules)
-        const searchArgs:Input<'search_restaurants'> = { ...filters, query, cuisine: intent.cuisine, max_price, limit: 20, preference }
+        const sort=/cheap|affordable|sasta/.test(text)?'price':/fastest|quickest|jaldi/.test(text)?'eta':/top rated|highest rated/.test(text)?'rating':'match'
+        const searchArgs:Input<'search_restaurants'> = { ...filters, query, cuisine: intent.cuisine, max_price, limit: 20, preference,
+          ...(sort!=='match'?{sort_by:sort}:{}) }
         const search = await call('search_restaurants', searchArgs)
         const match = search.restaurants.find(r => (!cart.restaurant_id || r.restaurant.id === cart.restaurant_id)
           && (!intent.shop || r.restaurant.name.toLowerCase() === intent.shop))
@@ -240,13 +322,18 @@ export function controller(pool:Pool, clock=Date.now) {
           }
           return finish('refusal', `${why} ${quantity > 1 ? 'Your limit is ₹' + remaining + ' for ' + quantity + '. ' : ''}Which other dish should I look for?`)
         }
-        if (inferred || /\b(show me|suggest|recommend|find me|options|browse)\b/.test(text)) {
-          state.suggestion = { dish:item.id, quantity, constraints:rules, revision:cart.revision }
+        if (inferred || browse) {
+          const candidates = intent.shop ? [{...match,dishes:[item]}] :
+            search.restaurants.filter(r=>!cart.restaurant_id || r.restaurant.id===cart.restaurant_id)
+          const options=compare(candidates,quantity,sort)
+          const best=options[0]!
+          state.suggestion = { dish:best.id, quantity, constraints:rules, revision:cart.revision,options }
+          result.options=options
           result.suggestedRevision = cart.revision
           if (repeat === 'last') intro += 'From your last delivery. '
           else if (repeat) intro += item.previous_orders === 1 ? 'From a past delivery. ' : 'You’ve ordered this ' + item.previous_orders + ' times. '
           else if (period) intro += 'My ' + period + ' pick. ' + (item.previous_orders ? 'You’ve had this before. ' : '')
-          return finish('status', `${intro}Try ${quantity} × ${item.name} from ${match.restaurant.name} for ₹${quantity * item.price} (${item.eta_minutes} min). Say “add this” to choose it.`)
+          return finish('status', intro+'Try '+quantity+' × '+best.name+' from '+best.restaurant+' for ₹'+best.total+' ('+best.eta+' min). '+(options.length>1?'Choose a card or say “add the second one”.':'Say “add this” to choose it.'))
         }
         edit = { dish_id: item.id, quantity, expected_revision: cart.revision, constraints: rules }
         intro = `I found ${item.name} at ${match.restaurant.name}. Spice ${item.spice_level}/5. ${item.allergens.length ? 'Listed allergens include ' + item.allergens.join(', ') + '.' : 'No allergens listed.'} `
@@ -257,7 +344,8 @@ export function controller(pool:Pool, clock=Date.now) {
         delete state.focus
         return finish('status', 'Your cart is empty.')
       }
-      state.focus = edit.action === 'remove' ? updated.lines.at(-1)!.dish_id : edit.dish_id
+      if (edit.additional_items) delete state.focus
+      else state.focus = edit.action === 'remove' ? updated.lines.at(-1)!.dish_id : edit.dish_id
       return await review(updated, intro)
     } catch (err) {
       if (state.uncertain) {

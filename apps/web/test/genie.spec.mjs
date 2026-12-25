@@ -92,6 +92,37 @@ test('a large cart requires two separate decisions and can be declined after rel
   await expect(page.getByRole('dialog')).toContainText('haven’t placed an order')
 })
 
+test('a mobile guest can compare three choices and select the second after refresh',async({page})=>{
+  await page.setViewportSize({width:360,height:800})
+  await page.goto(base)
+  await send(page,'Suggest lunch under ₹400, no peanuts')
+  const cards=page.locator('.choices li')
+  await expect(cards).toHaveCount(3)
+  const chosen=await cards.nth(1).locator('b').innerText()
+  await expect(page.locator('.basketBar')).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('button',{name:'Add option 2'}).click()
+  await expect(page.locator('.approval')).toContainText(chosen)
+  await expect(page.locator('.approval .limits')).toContainText('Excludes peanut')
+  await expect(page.locator('.choices button')).toHaveCount(0)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})
+
+test('multiple items share one review and declining leaves both lines editable',async({page})=>{
+  await page.goto(base)
+  await page.getByRole('button',{name:'Edit preferences'}).click()
+  await page.getByLabel('Default budget').fill('1800')
+  await page.getByRole('button',{name:'Save preferences'}).click()
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await send(page,'Order 2 masala dosas and 1 idli from Chaat Hub 1')
+  await expect(page.locator('.approval')).toHaveCount(1)
+  await expect(page.locator('.approval')).toContainText(/2 × .*Dosa/)
+  await expect(page.locator('.approval')).toContainText('1 × Idli')
+  await page.getByRole('button',{name:'No thanks'}).click()
+  await expect(page.getByText(/won’t place/)).toBeVisible()
+  await expect(page.locator('.items .item')).toHaveCount(2)
+})
+
 test('account signup, sign out and sign in', async ({page}) => {
   const email = 'test-' + crypto.randomUUID() + '@example.org'
   const password = crypto.randomUUID()

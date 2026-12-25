@@ -66,6 +66,9 @@ const quantity = z.int().positive().max(1000)
 export const inputs = {
   search_restaurants: z.strictObject({
     ...menuFilters, city: city.optional(), cuisine: text.optional(), min_rating: rating.optional(),
+    dish_queries: z.array(z.string().trim().min(1).max(80)).min(2).max(6).optional()
+      .describe('Require every dish at one restaurant. Returns the lowest priced eligible match per term, in order.'),
+    sort_by: z.enum(['price','eta','rating']).optional().describe('Lowest INR price, shortest ETA in minutes, or highest dish rating first.'),
     preference: z.enum(['usual','last','now',...meal.options]).optional()
       .describe('usual and last restrict to your delivered dishes. now ranks by India time. Named meals prefer suitable dishes.'),
     limit: z.int().min(1).max(20).optional(), cursor: z.string().regex(/^[0-9]{1,4}$/).optional(),
@@ -73,8 +76,11 @@ export const inputs = {
   get_menu: z.strictObject({ restaurant_id: restaurantId, ...menuFilters }),
   add_to_cart: z.strictObject({
     ...edit, dish_id: dishId, quantity: quantity.optional(), replace_dish_id: dishId.optional(),
+    additional_items: z.array(z.strictObject({dish_id:dishId,quantity})).min(1).max(5).optional()
+      .describe('Add these servings together with dish_id in a single transaction. Only valid for add.'),
     action: z.enum(['add', 'remove', 'set', 'replace']).optional(),
   }).refine(v => (v.action === 'replace') === (v.replace_dish_id !== undefined)
+    && (!v.additional_items || (v.action ?? 'add') === 'add')
     && v.replace_dish_id !== v.dish_id && (v.action !== 'set' || v.quantity !== undefined)
     && (v.action !== 'remove' || (v.quantity === undefined && v.constraints === undefined)),
   'Replace needs a distinct old dish ID. Set needs a quantity. Remove takes only the dish ID and revision.'),

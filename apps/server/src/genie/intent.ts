@@ -1,6 +1,6 @@
 import type { Constraints, Profile } from '../../../../packages/contracts/src/index.js'
 
-const numbers: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, ek: 1, do: 2, teen: 3 }
+const numbers: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, ek: 1, do: 2, teen: 3, char:4, chaar:4, paanch:5 }
 export const numberOf = (n?: string) => n ? numbers[n] ?? Number(n) : 1
 export const names = [
   'mysore masala dosa','masala dosa','dosa','idli','medu vada','chole bhature','lemon rice','jeera rice',
@@ -46,10 +46,49 @@ function exclusions(text: string) {
   }).replace(suffix, consume)
   return { cleaned, excluded: [...banned], unknown: unknown || /\b(?:allergic|allergies|allergy|without|avoid|no|bina|exclude)\b|\b\w+[- ]free\b/.test(cleaned) }
 }
+const orderedNames = [...new Set(names)].sort((a,b)=>b.length-a.length)
+const dishPattern = new RegExp('\\b('+orderedNames.join('|')+')s?\\b','g')
+const countBefore = /(?:^|\s)(\d+|one|two|three|four|five|ten|ek|do|teen|chaar|char|paanch)\s*(?:x|plates?(?: of)?|servings?(?: of)?)?\s*$/
+
+// A connector belongs to the food list only after allergy phrases have been consumed.
+function foodList(request:string) {
+  const parts = request.split(/\s*(?:,|\+|&|\b(?:and|aur|plus|with)\b)\s*/).filter(Boolean)
+  const items:{name:string,quantity:number}[]=[]
+  let ambiguous = false
+  for (const part of parts) {
+    const hits = [...part.matchAll(dishPattern)]
+    if (!hits.length) {
+      const qualifier=/^(?:[.!? ]*$|(?:i |i'm |within|under|below|max|less than|up to|in |for |budget|from |please|veg|jain|mild|spicy|extra spicy|deliver|arriv|\d+ *(?:min|rs|ke andar)))/.test(part)
+      if (!qualifier && parts.length>1) ambiguous=true
+      continue
+    }
+    if (hits.length>1) ambiguous = true
+    const hit = hits[0]!
+    const before=part.slice(0,hit.index)
+    const count = /(?:within|under|below|max|budget|₹|rs\.?)\s*\d+\s*$/.test(before) ? undefined : before.match(countBefore)?.[1]
+    const name = hit[1]!
+    items.push({name:name==='veg biryani'?'veg dum biryani':name,quantity:numberOf(count)})
+  }
+  return {items,ambiguous:items.length>0 && (ambiguous || items.length>6 || items.some(i=>i.quantity<1 || i.quantity>1000))}
+}
+
 export function interpret(source: string, user: Profile) {
   const text = source.toLowerCase().replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/biryanis/g,'biryani')
     .replace(/dessert\b|sweets?\b|meetha\b/g,'desserts').replace(/(?:teekha|tikha)/g,'spicy')
-  const qty = text.match(/\b(?:order|add|bring|get|for|make it|change it to|set to|send|mujhe|mere liye|^)\s*(\d+|one|two|three|four|five|ten|ek|do|teen)\b(?!\s*(?:min|rs|rupee|ke andar|you|i|not))/)
+    .replace(/\b(?:dosaah|dosaas?|dosae)\b/g,'dosa').replace(/\bidl(?:y|ies)\b/g,'idli')
+    .replace(/\b(?:panir|panner)\b/g,'paneer').replace(/\bbiriyani\b/g,'biryani')
+    .replace(/\bhalka\b/g,'light').replace(/\b(\d+)\s*(?:rupaye|rupees?)?\s*se (?:zyada|jada) nahi\b/g,'max $1')
+    .replace(/\b(\d+)\s*(?:rupaye|rupees?)?\s*ke (?:andar|ander)\b/g,'within $1')
+    .replace(/\b(?:bilkul )?kam mirch\b/g,'mild').replace(/\b(?:kuch )?batao\b/g,'suggest')
+    .replace(/\bbilkul nahi\b/g,'nahi')
+    .replace(/\b(?:pehla|pehli)\b/g,'first').replace(/\b(?:dusra|dusri|doosra|doosri)\b/g,'second')
+    .replace(/^(first|second|third)(?: wala)? (?:add karo|kar do|laga do)[.! ]*$/,'add $1')
+    .replace(/^(?:actually[ ,]*)?(?:make|set|change) (?:that|this) (?:to )?/,'make it ')
+    .replace(/\b(?:isme se )?(.+?)\s+(?:hata|nikal) do[.! ]*$/,'remove $1')
+    .replace(/^(?:actually[ ,]+)?(?:make|change|set) (?:the )?((?:first|second|third|fourth|fifth|sixth)(?: item| one)?) (?:to )?(\d+|one|two|three|four|five|ten)\b/,'make it $2 $1')
+    .replace(/^(?:actually[ ,]+)?(?:make|change|set) (?:the )?([a-z]+(?: [a-z]+){0,3}?) to (\d+|one|two|three|four|five|ten)\b/,
+      (original,name:string,count:string)=>orderedNames.includes(name)?'make it '+count+' '+name:original)
+  const qty = text.match(/\b(?:order|add|bring|get|for|make it|change it to|set to|send|mujhe|mere liye|^)\s*(\d+|one|two|three|four|five|ten|ek|do|teen|chaar|char|paanch)\b(?!\s*(?:min|hour|rs|rupee|ke andar|you|i|not|options|choices))/)
   const quantity = numberOf(qty?.[1])
   const rules: Constraints = {}
   // Bind units before comparing limits so an ETA cannot become the price cap.
@@ -72,7 +111,9 @@ export function interpret(source: string, user: Profile) {
   if (excluded.length) rules.exclude_allergens = excluded
   const shop = text.match(/\bfrom\s+([a-z][a-z &'-]*?\s+\d+)\b/)?.[1]
   const request = shop ? cleaned.replace(shop,'') : cleaned
-  const name = names.filter(n => new RegExp(`\\b${n}s?\\b`).test(request)).sort((a,b)=>b.length-a.length)[0]
+  const name = orderedNames.find(n => new RegExp(`\\b${n}s?\\b`).test(request))
+  const list = foodList(request)
+  if (name && /\b(?:or|ya)\b/.test(request)) list.ambiguous=true
   const cuisine = categories.find(n => request.includes(n))
   const dish = name === 'veg biryani' ? 'veg dum biryani' : name
   const query = shop ?? dish
@@ -89,5 +130,6 @@ export function interpret(source: string, user: Profile) {
   if (rules.max_eta_minutes !== undefined && rules.max_eta_minutes <= 0) refusal = 'That delivery window is too short.'
   if (quantity < 1 || quantity > 1000) refusal = 'Please choose a quantity between 1 and 1,000.'
   const clear = !!(query || cuisine || rules.diet || rules.min_spice || rules.max_spice !== undefined || /meal|lunch|dinner|breakfast|surprise me|recommend|kuch/.test(text))
-  return { text, rules, quantity, explicitQuantity: !!qty, query, dish, cuisine, clear, refusal, shop }
+  const servings = list.items.length===1 ? list.items[0]!.quantity : 1
+  return { text, rules, quantity:qty?quantity:servings, explicitQuantity: !!qty || servings>1, query, dish, cuisine, clear, refusal, shop, list }
 }

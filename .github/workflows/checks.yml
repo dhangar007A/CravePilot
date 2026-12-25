@@ -45,6 +45,6 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health
-          node scripts/smoke.mjs
+          node scripts/smoke.mjs http://127.0.0.1:3000 --safety
           EVAL_COMPARE_BASELINE=1 npm run eval
           npm run test:e2e

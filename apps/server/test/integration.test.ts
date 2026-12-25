@@ -277,6 +277,119 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     }
   })
 
+  await t.test('MCP validates the whole addition before writing or revoking a quote', async()=>{
+    const c=await open(await token({...info,budget:1500}))
+    const old=await call(c,'add_to_cart',{dish_id:'D0001'})
+    const quote=await call(c,'preview_order')
+    for(const [dish_id,quantity,error] of [
+      ['D0010',1,'ALLERGEN_CONFLICT'],['D0002',1,'DIET_CONFLICT'],['D0407',1,'RESTAURANT_MISMATCH'],
+      ['D0005',6,'BUDGET_EXCEEDED'],['D0001',1000,'INVALID_INPUT'],['D9999',1,'NOT_FOUND'],
+    ] as const) {
+      await rejected(c,'add_to_cart',{dish_id:'D0003',additional_items:[{dish_id,quantity}]},error)
+      assert.deepEqual(await call(c,'view_cart'),old)
+    }
+    for(const args of [{action:'set',quantity:1},{action:'remove'}, {action:'replace',replace_dish_id:'D0001'}]) {
+      const invalid=await c.callTool({name:'add_to_cart',arguments:{...args,dish_id:'D0005',additional_items:[{dish_id:'D0003',quantity:1}]}})
+      assert.ok(invalid.isError)
+    }
+    const batch={dish_id:'D0005',expected_revision:old.revision,additional_items:[{dish_id:'D0003',quantity:2}]}
+    const cart=await call(c,'add_to_cart',batch)
+    assert.equal(cart.total,1315)
+    assert.equal(cart.revision,old.revision+1)
+    await rejected(c,'add_to_cart',batch,'STALE_CART')
+    await rejected(c,'place_order',{confirmation_id:quote.confirmation_id},'INVALID_CONFIRMATION')
+    assert.deepEqual(await call(c,'view_cart'),cart)
+  })
+
+  await t.test('Hinglish multi-item order, correction and removal use one atomic edit each',async()=>{
+    const u=await token({...info,budget:2500})
+    const order=await chat(u,'Mujhe do plate masala dosa aur ek idly 1800 ke andar')
+    assert.equal(order.kind,'preview',order.text)
+    const lines=order.card!.cart.lines
+    assert.equal(lines.length,2)
+    assert.equal(order.calls.filter(t=>t.name==='add_to_cart').length,1)
+    assert.equal(lines.find(l=>/dosa/i.test(l.name))?.quantity,2)
+    assert.equal(order.card!.cart.effective_budget,1800)
+    assert.equal((await chat(u,'make it two')).kind,'clarify')
+    const clarified=await chat(u,'the second one')
+    assert.equal(clarified.card?.cart.lines[1]?.quantity,2,clarified.text)
+    const edit=await chat(u,'make the second one three')
+    assert.equal(edit.card?.cart.lines.find(l=>l.dish_id===lines[1]!.dish_id)?.quantity,3,edit.text)
+    const removed=await chat(u,'isme se idli hata do')
+    assert.equal(removed.card?.cart.lines.length,1,removed.text)
+    assert.match(removed.card!.cart.lines[0]!.name,/dosa/i)
+  })
+
+  await t.test('ambiguous, unavailable and over-budget combinations cannot create partial carts',async()=>{
+    for(const message of ['Order dosa and sushi','Get sushi and idli','Order 2 dosa and 1 idli under ₹100',
+      'Order idli and chicken biryani','Order dosa or idli','Order idli and lemon rice from Chaat Hub 1, no peanuts']) {
+      const u=await token({...info,budget:2000})
+      const result=await chat(u,message)
+      assert.ok(['clarify','refusal'].includes(result.kind),message+' '+result.text)
+      assert.equal(result.calls.some(t=>t.name==='add_to_cart'),false)
+      assert.equal((await call(await open(u),'view_cart')).lines.length,0)
+    }
+  })
+
+  await t.test('a numbered correction retries the complete quote under the original limit',async()=>{
+    const u=await token({...info,budget:3000})
+    const first=await chat(u,'Order 5 idli and 1 masala dosa from Chaat Hub 1 under ₹701')
+    assert.equal(first.kind,'clarify',first.text)
+    assert.equal(first.cart?.total,0)
+    const next=await chat(u,'Make the first one 1')
+    assert.equal(next.card?.cart.restaurant_id,'R001',next.text)
+    assert.equal(next.card?.cart.effective_budget,700)
+    assert.equal(next.card?.cart.lines.length,2)
+    assert.ok(next.card?.cart.lines.every(l=>l.quantity===1))
+  })
+
+  await t.test('price, rating and speed order eligible dishes before truncating results',async()=>{
+    const user=await token()
+    const client=await open(user)
+    for (const sort_by of ['price','eta','rating'] as const) {
+      const menu=await call(client,'search_restaurants',{sort_by,limit:20})
+      const values=menu.restaurants.map(r=>r.dishes[0]!).map(d=>sort_by==='eta'?d.eta_minutes:sort_by==='rating'?-d.rating:d.price)
+      assert.ok(values.length>1)
+      assert.deepEqual(values,[...values].sort((a,b)=>a-b))
+    }
+    const request=await chat(user,'Show me the cheapest lunch options')
+    assert.equal(request.options?.[0]?.reason,'Price pick')
+    assert.ok(request.options!.every(o=>o.total>=request.options![0]!.total))
+  })
+
+  await t.test('browsing a list is read-only until selection and a named correction affects just one line',async()=>{
+    const u=await token({...info,budget:2500})
+    const suggestion=await chat(u,'Show me idli and masala dosa under ₹1800')
+    assert.equal(suggestion.cart?.lines.length,0)
+    assert.equal(suggestion.kind,'status',suggestion.text)
+    const add=await chat(u,'add this')
+    assert.equal(add.card?.cart.lines.length,2,add.text)
+    assert.equal(add.card?.cart.effective_budget,1799)
+    const edit=await chat(u,'Change the idli to two')
+    assert.equal(edit.card?.cart.lines.find(l=>/idli/i.test(l.name))?.quantity,2,edit.text)
+    assert.equal(edit.card?.cart.lines.find(l=>/dosa/i.test(l.name))?.quantity,1)
+  })
+
+  await t.test('ranked options require a valid, current selection and preserve exclusions',async()=>{
+    const u=await token({...info,allergens:[]})
+    const first=await chat(u,'Suggest a meal under ₹400, no peanuts')
+    assert.equal(first.options?.length,3,first.text)
+    assert.equal(new Set(first.options!.map(o=>o.id)).size,3)
+    assert.ok(first.options!.every(o=>o.total<400 && !o.allergens.includes('peanut')))
+    assert.equal(first.cart?.total,0)
+    const selected=await chat(u,'dusra wala add karo')
+    assert.equal(selected.card?.cart.lines[0]?.dish_id,first.options![1]!.id,selected.text)
+    assert.equal(selected.card?.cart.effective_budget,399)
+    assert.deepEqual(selected.card?.cart.constraints.exclude_allergens,['peanut'])
+    assert.equal((await chat(u,'add option 2')).kind,'clarify')
+    const other=await token()
+    await chat(other,'Suggest lunch')
+    await call(await open(other),'add_to_cart',{dish_id:'D0001'})
+    const stale=await chat(other,'add the second one')
+    assert.equal(stale.kind,'clarify')
+    assert.equal(stale.cart?.total,343)
+  })
+
   await t.test('chat applies every listed exclusion and the tightest price and ETA to the stored cart', async () => {
     for (const phrase of ['peanut and dairy free', 'no peanuts, dairy, and eggs', 'allergies: peanuts & milk']) {
       const user = await token({...info, allergens:[]})

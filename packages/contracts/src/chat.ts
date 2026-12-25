@@ -15,10 +15,14 @@ export type Card = {
   cart: Cart, extra: boolean,
 }
 export type Trace = { name: Tool, ms: number, detail: string }
+export type PickOption = {
+  id:string, name:string, restaurant:string, reason:string, quantity:number, total:number,
+  eta:number, rating:number, spice:number, allergens:string[], diet:string,
+}
 export type Reply = {
   text: string, kind: 'clarify' | 'preview' | 'refusal' | 'status' | 'placed' | 'cancelled' | 'error',
   calls: Trace[], cart?: Cart, card?: Card, order?: Order,
-  suggestedRevision?: number,
+  suggestedRevision?: number, options?:PickOption[],
   usage?: { model: string, input: number | null, output: number | null, local: boolean, provider?: 'openai',
     outcome: 'search' | 'abstained' | 'failed' | 'view_cart' | 'track_order' },
 }

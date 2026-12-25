@@ -47,9 +47,23 @@ export async function catalogue(db: DB, user: User, filters: Search, id?: string
         && !blocked(user, rules, d, d.eta_minutes)
         && [d.name, shop.name, shop.cuisine].some(s => s.toLowerCase().includes(term)))
     const { description: _description, lat: _lat, lng: _lng, ...publicFields } = shop
-    return { restaurant: restaurant.parse(publicFields), dishes: matches.sort(rank) }
+    const sorted = matches.sort(rank)
+    if (filters.dish_queries) {
+      const picks: typeof sorted = []
+      for (const term of filters.dish_queries) {
+        const pick = sorted.filter(d=>d.name.toLowerCase().includes(term.toLowerCase()))
+          .sort((a,b)=>a.price-b.price)[0]
+        if (!pick) return {restaurant:restaurant.parse(publicFields), dishes:[]}
+        picks.push(pick)
+      }
+      return {restaurant:restaurant.parse(publicFields), dishes:picks}
+    }
+    return { restaurant: restaurant.parse(publicFields), dishes: sorted }
   })
   function rank(a: { name: string, rating: number, eta_minutes: number, price: number, id: string }, b: typeof a) {
+    const primary=filters.sort_by==='price'?a.price-b.price:filters.sort_by==='eta'?a.eta_minutes-b.eta_minutes:
+      filters.sort_by==='rating'?b.rating-a.rating:0
+    if (primary) return primary
     const window = pref && pref !== 'usual' && pref !== 'last' ? fits[pref] : null
     const ah=history.get(a.id), bh=history.get(b.id)
     return Number(b.name.toLowerCase() === term) - Number(a.name.toLowerCase() === term)
@@ -64,7 +78,7 @@ export async function catalogue(db: DB, user: User, filters: Search, id?: string
   const start = Number(filters.cursor ?? 0)
   const end = start + (filters.limit ?? 10)
   return {
-    restaurants: eligible.slice(start, end).map(m => ({ ...m, dishes: m.dishes.slice(0, 3) })),
+    restaurants: eligible.slice(start, end).map(m => ({ ...m, dishes: m.dishes.slice(0, filters.dish_queries?.length ?? 3) })),
     next_cursor: end < eligible.length ? String(end) : null,
   }
 }

@@ -57,6 +57,12 @@ The local parser binds each numeric limit to its unit before comparing bounds. I
 
 The cart and current approval combine profile exclusions with the cart constraints using the shared `tighten` function. They display the server’s effective budget. Older cart revisions arriving from focus refresh, group polling or a chat stream cannot replace a newer revision in the current session. A changed revision removes the previous approval action and offers a new review. Commerce verifies each submission independently.
 
+## Combined orders and numbered choices
+
+Genie removes known exclusions before splitting food lists. The controller sends two to six terms to `search_restaurants`. Each candidate venue supplies its least expensive eligible entry per term. The controller multiplies quantities, compares full prices against the remaining budget, and sends one `add_to_cart` request with the observed revision. Commerce applies all increments to an in-memory quantity map under the existing database lock, checks the complete cart and writes one revision. Only then can Genie request a preview. An over-budget draft can be corrected by position while the cart revision is unchanged.
+
+For comparisons Genie keeps the catalogue’s first relevant match and chooses distinct price and speed alternatives from the returned dishes. Explicit price, ETA or rating requests sort eligible dishes before the three-per-venue limit. A numbered selection resolves only against the current server-side suggestion. A new turn consumes that suggestion. The UI can display previous options but disables their add controls.
+
 ## Recommendation ranking
 
 The optional `search_restaurants.preference` changes ranking before the top three dishes per venue are selected. The authenticated owner is supplied by commerce. The database query counts each exact dish once per delivered order in the last 30 deliveries. It excludes cancelled and in-progress orders and does not use chat transcripts. `usual` ranks eligible repeats by frequency and then recency. `last` restricts the search to one delivered order. Both use current prices and delivery estimates. A repeated dish is offered as one serving by default, never a duplicate checkout.

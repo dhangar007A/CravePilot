@@ -7,9 +7,9 @@ import type { Commerce } from '../../../../packages/commerce/src/service.js'
 import { CommerceError } from '../../../../packages/commerce/src/policy.js'
 
 const descriptions: Record<Tool, string> = {
-  search_restaurants: 'Search open restaurants by city, dish, cuisine, rating, INR price, spice (0–5) and ETA. Optional preference ranks by meal time or restricts to the user’s delivered dishes. Returns up to three matching dishes per restaurant.',
+  search_restaurants: 'Search open restaurants by city, dish, cuisine, rating, INR price, spice (0–5) and ETA. Optional preference ranks by meal time or restricts to delivered dishes. Returns up to three picks per restaurant, or one per dish_queries entry in order.',
   get_menu: 'List compatible dishes for a restaurant with INR prices, allergens and ETA in minutes. Check availability before choosing.',
-  add_to_cart: 'Add a dish (default quantity 1), set quantity, remove, or replace replace_dish_id with dish_id. Pass active constraints including max_total in INR.',
+  add_to_cart: 'Add a dish (default quantity 1) with optional additional_items atomically at one restaurant, set quantity, remove, or replace replace_dish_id with dish_id. Pass expected_revision and active constraints including max_total in INR.',
   view_cart: 'Read the current cart, revision, restrictions and total in INR.',
   preview_order: 'Get a five-minute quote. Show the entire cart, total, ETA and destination to the user and wait for explicit approval.',
   place_order: 'Only after explicit approval of the preview. If NEEDS_SECOND_CONFIRMATION, show the total again and wait for a new yes before using approval.confirmation_id.',

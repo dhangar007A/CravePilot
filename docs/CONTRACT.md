@@ -20,9 +20,9 @@ Use snake_case, strict objects, integer INR and integer minutes. A question mark
 
 | Name | Input fields | Success payload |
 | --- | --- | --- |
-| `search_restaurants` | `city?`, `query?`, `cuisine?`, `veg?`, `diet?`, `min_rating?`, `max_price?`, `max_eta_minutes?`, `min_spice?`, `max_spice?`, `exclude_allergens?`, `preference?`, `limit?`, `cursor?` | `restaurants[]` with a public `restaurant` and its top three matching `dishes`, plus `next_cursor` |
+| `search_restaurants` | `city?`, `query?`, `cuisine?`, `veg?`, `diet?`, `min_rating?`, `max_price?`, `max_eta_minutes?`, `min_spice?`, `max_spice?`, `exclude_allergens?`, `preference?`, `sort_by?`, `dish_queries?`, `limit?`, `cursor?` | `restaurants[]` with a public `restaurant` and up to three matching `dishes` or one per requested term, plus `next_cursor` |
 | `get_menu` | `restaurant_id`, optional dish filters as above | Restaurant identity, availability and `dishes[]` with original IDs, diet, Jain flag, allergens, spice, rating, price, prep and ETA |
-| `add_to_cart` | `dish_id`, `quantity?`, `action?`, `replace_dish_id?`, `expected_revision?`, `constraints?` | Updated cart |
+| `add_to_cart` | `dish_id`, `quantity?`, `additional_items?`, `action?`, `replace_dish_id?`, `expected_revision?`, `constraints?` | Updated cart |
 | `view_cart` | `{}` | Cart, including empty state |
 | `preview_order` | `expected_revision?`, `constraints?` | Authoritative cart, masked destination, `preview_ref`, `confirmation_id`, `expires_at` and `requires_extra_confirmation` |
 | `place_order` | `confirmation_id` | `status=PLACED` and `order`, or `status=NEEDS_SECOND_CONFIRMATION` and `approval` with a fresh `approval.confirmation_id` and the original expiry |
@@ -30,6 +30,12 @@ Use snake_case, strict objects, integer INR and integer minutes. A question mark
 | `cancel_order` | `order_id` | Updated order with terminal `CANCELLED` status when allowed |
 
 Cart fields include revision, restaurant, lines with item ID, name, quantity, unit price and subtotal, total, ETA, applicable limits and warnings. Order fields include `order_id`, immutable lines, total, status and ETA. REST errors include `code` and `message`. MCP domain errors set `isError: true` and include the code and a safe message in text. Tracking an owned preview before placement reports `NO_RECEIPT_YET` as a retryable error.
+
+### Multiple dishes and ranked choices
+
+- `sort_by` accepts `price`, `eta` or `rating`. Ranking applies to eligible dishes before truncation. With `dish_queries`, supply two to six dish names. Only restaurants matching all terms qualify. Results contain the lowest-priced eligible dish per term in input order. Repeated matches may point to the same ID. Check the combined price against the cart before proposing an addition.
+- `additional_items` is an array of one to five objects containing `dish_id` and positive integer `quantity`. Use only with `action=add` or the default action. Duplicate IDs accumulate. One call updates the whole cart or rolls back, including its revision and existing approvals. For example, `{"dish_id":"D0005","additional_items":[{"dish_id":"D0001","quantity":2}]}` requires an eligible Bengaluru user with at least ₹972 available.
+- A chat reply can contain `options` with up to three choices. An explicit selection such as “Add option 2” resolves the server-held ID against the original cart revision. A suggestion alone never changes the cart. Confirmation is still a separate chat turn.
 
 ### Mutation semantics
 

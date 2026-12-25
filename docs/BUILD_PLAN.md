@@ -24,6 +24,8 @@ The [official deadline](https://acciojob.com/aiopen/rules) is **26 December 2026
 
 ## 25 December · Verify and submit
 
+- [x] **[Phase 1 ordering work](ROADMAP.md)** — Added combined search and atomic cart additions, numbered selection, Hinglish edits, ranked comparisons and extra rollback checks. Local `npm run typecheck`, `npm test` (10), `npm run test:integration` (34 results), nine browser scenarios and `scripts/smoke.mjs --safety` passed. The 40-case local evaluation retained 34 successes with zero detected violations. The Neon test project remains pending connector access.
+
 - [x] **Welcome screen and README, 24 December.** New food cards, pointer tilt, reduced-motion and keyboard checks. Local `npm run typecheck`, `npm test` and seven Chrome scenarios passed. Reviewed widths 320, 360, 768 and 1280. README includes the welcome screen, checkout image and mobile view.
 
 - [x] **Checkout review, 24 December.** [Release 8140101](https://github.com/dhangar007A/CravePilot/actions/runs/51591506014) passed clean CI, all six local and live Chrome flows via `npm run test:e2e` and public `scripts/smoke.mjs --safety` checks. Verified desktop and 360 px mobile layouts, a refreshed high-value preview and a declined second approval. [Personal review guide](RELEASE.md#your-review-before-submission) includes screenshots. The participant handles final review and submission personally.

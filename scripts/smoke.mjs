@@ -67,6 +67,22 @@ async function user(city = 'Bengaluru', budget = 500, allergens = ['peanut']) {
   return { call, firstEvent, chat, client }
 }
 async function safetyChecks() {
+  const batchUser=await user('Bengaluru',1500)
+  const batch=batchUser.call
+  const matches=await batch('search_restaurants',{query:'Chaat Hub 1',dish_queries:['idli','masala dosa']})
+  const pair=matches.restaurants.find(r=>r.restaurant.id==='R001').dishes
+  assert.equal(pair.length,2)
+  assert.match(pair[0].name,/idli/i)
+  assert.match(pair[1].name,/masala dosa/i)
+  const before=await batch('view_cart')
+  const head={dish_id:pair[0].id,expected_revision:before.revision}
+  await batch('add_to_cart',{...head,additional_items:[{dish_id:'D0010',quantity:1}]},'ALLERGEN_CONFLICT')
+  assert.deepEqual(await batch('view_cart'),before)
+  const combined=await batch('add_to_cart',{...head,additional_items:[{dish_id:pair[1].id,quantity:2}]})
+  assert.equal(combined.revision,before.revision+1)
+  assert.equal(combined.total,pair[0].price+pair[1].price*2)
+  assert.equal(combined.lines.length,2)
+  console.log('PASS • one restaurant, atomic batch rejection and combined total')
   for (const [city, ids] of Object.entries({
     Bengaluru:['R007'], Pune:['R023','R041','R077'], Hyderabad:['R058','R118'], Chennai:['R096'], Delhi:['R111'],
   })) {

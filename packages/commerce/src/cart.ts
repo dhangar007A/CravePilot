@@ -58,7 +58,10 @@ export async function basket(db: DB, user: User, change: Change = {}) {
     'STALE_CART', 'Refresh the cart before editing.')
   const stored = await db.query('SELECT dish_id, quantity FROM cart_items WHERE owner_id=$1', [owner])
   const quantities = new Map<string, number>(stored.rows.map(r => [r.dish_id, r.quantity]))
-  if (edit) applyEdit(quantities, edit)
+  if (edit) {
+    applyEdit(quantities, edit)
+    for (const item of edit.additional_items ?? []) applyEdit(quantities, item)
+  }
   const previous = constraints.parse(row.constraints)
   const rules: Constraints = quantities.size ? tighten(previous, request?.constraints ?? {}) : {}
   const updated = !!edit || !isDeepStrictEqual(previous, rules)

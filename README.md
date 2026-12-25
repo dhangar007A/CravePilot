@@ -63,6 +63,16 @@ Anyone with the link can add eligible items for 30 minutes. The link never grant
 
 </details>
 
+## Compare meals or order several dishes
+
+![Genie comparing three lunch options by price, speed and dietary labels](docs/genie-choices.png)
+
+- Ask **“Suggest lunch under ₹400, no peanuts”**. Compare up to three eligible dishes by total price, rating, ETA, spice and declared allergens. Try **“Add the second one”** or **“Dusra wala add karo”**. The selected dish still needs a preview and approval.
+- With an empty Bengaluru cart and a ₹1,800 profile budget, try **“Mujhe do plate masala dosa aur ek idly 1500 ke andar”**. Genie looks for one restaurant that can serve the whole list. Try **“Change the idli to two”**, then **“Isme se idli hata do”**.
+- Try **“Show me idli and masala dosa”** to see a combined quote without editing the cart. **Add this** adds both dishes. For a direct order, use **“Order”** instead. Requests support up to six named dishes. Unavailable combinations and totals above the cap leave the cart intact.
+
+See the [three-phase roadmap](docs/ROADMAP.md) for the implementation backlog, safety checks and release plan.
+
 ## How checkout works
 
 Genie uses the same MCP endpoint as an external assistant. The Node service checks the authenticated user’s profile and cart in PostgreSQL. The server enforces the purchase rules even when an optional model proposes a search.
@@ -91,6 +101,8 @@ $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentTy
 ```
 
 The token lasts 24 hours. Each request creates a separate user. In MCP Inspector, list the tools and try `get_menu` with `{"restaurant_id":"R001"}`. For the full checkout sequence, follow the [client smoke test](docs/CONTRACT.md#first-client-smoke-test).
+
+To look up a complete meal, call `search_restaurants` with `{"dish_queries":["idli","masala dosa"]}`. Each result includes one compatible match per term at the same venue. Pass the first ID as `dish_id` and the remaining IDs and quantities in `additional_items` to `add_to_cart`. Include the current `expected_revision`. Every line is checked in one transaction. See the [combined order contract](docs/CONTRACT.md#multiple-dishes-and-ranked-choices).
 
 <details>
 <summary>Local MCP Inspector and REST examples</summary>
