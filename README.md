@@ -66,7 +66,7 @@ Anyone with the link can add eligible items for 30 minutes. The link never grant
 ## Live ordering features
 
 - **Delivery** — The five-stage timeline uses server events. Reload to recover receipts, or choose **Refresh status** while tracking. Cancellation closes when preparation begins.
-- **Weather pick** — [Open-Meteo](https://open-meteo.com/) supplies temperature and precipitation for fixed city centres. The server caches each city for 15 minutes. No user address or transcript goes to the weather service. If unavailable, Genie uses time-of-day suggestions.
+- **Weather pick** — [Open-Meteo](https://open-meteo.com/) supplies temperature and precipitation for fixed city centres. Readings stay cached for 15 minutes. No address or transcript goes to the weather service. If unavailable, Genie uses meal-time suggestions and can check again after one minute.
 - **Group spending** — Invite friends, let them add a nickname and see individual subtotals in the host cart. A budget bar shows how much the group has used. The guest’s own allowance applies across their additions.
 - **Voice** — Choose EN or हिं for English or Hindi recognition on supported browsers. Review the transcript before sending. Speech synthesis reads Genie’s English replies. Hindi ordering covers common dishes and exclusions, with limited vocabulary.
 - **Order memory** — Open **Orders** after a delivery to review recent tastes or reset personalization without deleting receipts. Say “skip the first one” to hide a recommendation in the current comparison.

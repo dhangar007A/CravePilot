@@ -730,7 +730,7 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     let time=0
     const read=weatherClient(async url=>{
       urls.push(String(url))
-      if(time) throw Error('Offline')
+      if(urls.length===2) throw Error('Offline')
       return Response.json({current:{temperature_2m:26,precipitation:1}})
     },()=>time)
     assert.deepEqual(await Promise.all([read('Delhi'),read('Delhi')]),['rainy','rainy'])
@@ -738,7 +738,12 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.equal(urls[0],'https://api.open-meteo.com/v1/forecast?latitude=28.61&longitude=77.21&current=temperature_2m,precipitation')
     time+=901000
     assert.equal(await read('Delhi'),null)
+    time+=59000
+    assert.equal(await read('Delhi'),null)
     assert.equal(urls.length,2)
+    time+=1000
+    assert.equal(await read('Delhi'),'rainy')
+    assert.equal(urls.length,3)
   })
   await t.test('memory reset excludes past deliveries without deleting receipts',async()=>{
     const user=await token()

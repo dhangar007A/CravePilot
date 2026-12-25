@@ -11,19 +11,27 @@ export function weatherClient(request=fetch,now=Date.now) {
     try {
       const [lat,lon]=centres[city]
       const response=await request('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+
-        '&current=temperature_2m,precipitation',{signal:AbortSignal.timeout(1800),redirect:'error'})
-      if(!response.ok) return null
+        '&current=temperature_2m,precipitation',{signal:AbortSignal.timeout(3500),redirect:'error'})
+      if(!response.ok) {
+        console.warn('weather unavailable', response.status)
+        await response.body?.cancel()
+        return null
+      }
       const {current}=await response.json()
       if(!Number.isFinite(current?.temperature_2m)||!Number.isFinite(current?.precipitation)) return null
       return current.precipitation>0?'rainy':current.temperature_2m>=31?'hot':current.temperature_2m<=19?'cool':'moderate'
-    } catch { return null }
+    } catch (error) {
+      console.warn('weather unavailable',error instanceof Error && error.name==='TimeoutError'?'timeout':'request failed')
+      return null
+    }
   }
   return (city:Profile['city'])=>{
     const found=cache.get(city)
     if(found && found.until>now()) return found.result
-    const result=load(city)
-    cache.set(city,{until:now()+15*60_000,result})
-    return result
+    const entry={until:Infinity,result:load(city)}
+    cache.set(city,entry)
+    void entry.result.then(value=>{entry.until=now()+(value===null?60_000:15*60_000)})
+    return entry.result
   }
 }
 export const weather=weatherClient()
