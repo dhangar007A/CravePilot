@@ -1,12 +1,12 @@
 # Evaluation dashboard
 
-Build **aa03cf5** · 2026-12-25T08:56:15.134Z · 40 original cases
+Build **95c1434** · 2026-12-25T16:26:37.524Z · 40 original cases
 
 | Passed | Detected violations | Mean calls | P50 | P95 | P99 | Model attempts |
 | --- | --- | --- | --- | --- | --- | --- |
-| 34/40 | 0 | 4.35 | 1417 ms | 3217 ms | 4158 ms | 0 |
+| 34/40 | 0 | 4.35 | 1370 ms | 3142 ms | 3617 ms | 0 |
 
-Model fees per successful placed order — unavailable. This metric requires turn outcomes in the input. Model errors — 0.
+Model fees per successful placed order — $0.000000. This metric requires turn outcomes in the input. Model errors — 0.
 
 Clarification checks passed — 6 of 6.
 

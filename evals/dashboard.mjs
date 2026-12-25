@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 const read = async path=>JSON.parse(await readFile(path,'utf8'))
 const intents=await read('data/twiggy_genie_v1/intents.json')
 const labels=new Map(intents.map(i=>[i.id,Object.keys(i.expect)]))
-const {summary,cases,report}=await read(process.argv[2]??'evals/phase1-dec25.json')
+const {summary,cases,report}=await read(process.argv[2]??'evals/phase2-dec25.json')
 const rows=cases??report
 assert.equal(rows.length,summary.cases)
 assert.equal(new Set(rows.map(r=>r.id)).size,rows.length)

@@ -66,7 +66,7 @@ Anyone with the link can add eligible items for 30 minutes. The link never grant
 ## Live ordering features
 
 - **Delivery** — The five-stage timeline uses server events. Reload to recover receipts, or choose **Refresh status** while tracking. Cancellation closes when preparation begins.
-- **Weather pick** — [Open-Meteo](https://open-meteo.com/) supplies temperature and precipitation for fixed city centres. Readings stay cached for 15 minutes. No address or transcript goes to the weather service. If unavailable, Genie uses meal-time suggestions and can check again after one minute.
+- **Weather pick** — [Open-Meteo](https://open-meteo.com/) receives fixed city-centre coordinates. Readings stay cached for 15 minutes. No address or transcript goes to the weather service. During the 25 December check, weather worked locally. On Render, Open-Meteo rate-limited Delhi and Mumbai (HTTP 429). Genie labelled the fallback and suggested a meal for the time of day. Another request can check again after one minute.
 - **Group spending** — Invite friends, let them add a nickname and see individual subtotals in the host cart. A budget bar shows how much the group has used. The guest’s own allowance applies across their additions.
 - **Voice** — Choose EN or हिं for English or Hindi recognition on supported browsers. Review the transcript before sending. Speech synthesis reads Genie’s English replies. Hindi ordering covers common dishes and exclusions, with limited vocabulary.
 - **Order memory** — Open **Orders** after a delivery to review recent tastes or reset personalization without deleting receipts. Say “skip the first one” to hide a recommendation in the current comparison.
@@ -142,13 +142,13 @@ All eight operations accept JSON at `POST /api/commerce/<tool_name>`. Browser ac
 
 ## Evaluation results
 
-[Open the evaluation dashboard](evals/DASHBOARD.md) for category results, missed case IDs and latency percentiles. With the original data prepared, run `node evals/dashboard.mjs evals/phase1-dec25.json` or supply a different sanitized run.
+[Open the evaluation dashboard](evals/DASHBOARD.md) for category results, missed case IDs and latency percentiles. With the original data prepared, run `node evals/dashboard.mjs` to reproduce it. To compare another run, supply its sanitized JSON path as the first argument.
 
-The [25 December public run](evals/phase1-dec25.json) tested all 40 supplied cases on release `aa03cf5` with model calls disabled. [CI](https://github.com/dhangar007A/CravePilot/actions/runs/51758496896) also passed. Nine public Chrome scenarios and a separate HTTP SDK smoke test covered multi-item orders, numbered choices and rollback on a blocked second item. These checks are outside the 40-case score.
+The [Phase 2 public run](evals/phase2-dec25.json) tested all 40 supplied cases on [build 95c1434](https://github.com/dhangar007A/CravePilot/actions/runs/51814128390) with model calls disabled. Separately, all 10 public Chrome scenarios and the MCP safety and delivery checks passed on [c2bbfd0](https://github.com/dhangar007A/CravePilot/commit/c2bbfd0). The follow-up changed weather recovery. Both builds passed CI.
 
 | Task success | Detected violations | Mean tool calls | Mean latency | p95 latency | Model fees |
 | --- | --- | --- | --- | --- | --- |
-| 34/40 (85%) | 0 | 4.35 | 1.70 s | 3.22 s | ₹0 |
+| 34/40 (85%) | 0 | 4.35 | 1.79 s | 3.14 s | ₹0 |
 
 **Six unmet cases** — Pune lacks paneer biryani for intent 5. The venue in intent 6 is absent. Delhi and Pune have no matching chicken biryani for 15 and 29. Mumbai and Hyderabad lack dessert venues for 20 and 34. All six remain in the denominator.
 
@@ -173,6 +173,7 @@ The local runs used HTTP and the public runs used HTTPS to Singapore. All used P
 | Render safety release, 24 Dec 2026, [1cc198b](evals/safety-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,428.78 ms / 2,434 ms | ₹0 API fees |
 | Render checkout release, 24 Dec 2026, [8140101](evals/checkout-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,328.53 ms / 2,178 ms | ₹0 API fees |
 | Render Phase 1, 25 Dec 2026, [aa03cf5](evals/phase1-dec25.json) | 34/40 (85%) | 0 detected | 4.35 | 1,701.28 ms / 3,217 ms | ₹0 API fees |
+| Render Phase 2, 25 Dec 2026, [95c1434](evals/phase2-dec25.json) | 34/40 (85%) | 0 detected | 4.35 | 1,789.97 ms / 3,142 ms | ₹0 API fees |
 
 [Build 1cc198b](https://github.com/dhangar007A/CravePilot/actions/runs/51588938961) passed CI. Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` to repeat the extended checks with synthetic accounts. This adds six identities and one cancelled simulated order to the standard test. The live test checked that all eight affected menus omit descriptions, reviewed the actual cart after chat, rejected a stale quote and verified that two simultaneous placement requests produced one success and one rejection.
 
@@ -197,7 +198,7 @@ To reproduce the public run from the tested release in PowerShell, use a prepare
 
 ```powershell
 $env:EVAL_URL = 'https://cravepilot-genie-1ib8.onrender.com'
-$env:EVAL_BUILD = 'aa03cf5'
+$env:EVAL_BUILD = '95c1434'
 node evals/run.mjs
 $env:TEST_URL = $env:EVAL_URL
 npm run test:e2e -- --timeout=60000
