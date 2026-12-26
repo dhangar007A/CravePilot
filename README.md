@@ -140,7 +140,18 @@ All eight operations accept JSON at `POST /api/commerce/<tool_name>`. Browser ac
 
 </details>
 
+## Plan a meal with Genie
+
+- Try **Plan for two** or “Plan a meal for 4 under ₹1200”. Genie compares two-dish splits at one restaurant for 2–12 servings. It checks the current profile only. Ask guests about their restrictions before committing. Select **Add this** to review both lines together.
+- **Compare cuisines** shows low-price options across distinct cuisines. Try “skip the first”, then look in order history to reset recommendation memory. Rejections affect general suggestions when alternatives exist.
+- Use **Ctrl/Command + K** to focus chat and **Alt + J** to switch themes. The theme button saves the choice in this browser.
+- Try “Mujhe do plate idlee 500 ke andar”. Voice entry still requires review. Browser recognition varies by device.
+
+Run `npm run eval:supplemental` after building with prepared data and an isolated TEST_DATABASE_URL ending in `_test`. See [160 supplemental checks](evals/SUPPLEMENTAL.md) for the synthetic safety matrix and logical restore rehearsal.
+
 ## Evaluation results
+
+[26 December local verification](evals/phase2-local-dec26.json) retained 34/40 successes with zero detected violations, 4.35 calls per case, 314.15 ms mean and 583 ms p95 on loopback. All 11 Chrome scenarios passed with the simulator enabled. The dashboard defaults to this local run. The public figures below are the earlier deployed snapshot.
 
 [Open the evaluation dashboard](evals/DASHBOARD.md) for category results, missed case IDs and latency percentiles. With the original data prepared, run `node evals/dashboard.mjs` to reproduce it. To compare another run, supply its sanitized JSON path as the first argument.
 

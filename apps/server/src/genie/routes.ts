@@ -53,7 +53,12 @@ export function genie(app: Express, pool: Pool, clock=Date.now) {
     res.flushHeaders()
     const calls: Trace[] = []
     function emit(event: ChatEvent) {
-      if (event.type === 'trace') calls.push(event.call)
+      if (event.type === 'trace') {
+        calls.push(event.call)
+        if(process.env.LOG_REQUESTS==='1') console.info(JSON.stringify({
+          id:res.getHeader('X-Request-ID'),tool:event.call.name,ms:event.call.ms,ok:event.call.detail==='OK'
+        }))
+      }
       if (!res.destroyed) res.write(JSON.stringify(event) + '\n')
     }
     if (session.replay) {
@@ -81,12 +86,15 @@ export function genie(app: Express, pool: Pool, clock=Date.now) {
   app.get('/api/memory', async(req,res)=>{
     const {owner}=await authenticate(pool,req)
     const stats=await pool.query(`WITH recent AS (
-        SELECT o.id,o.total,r.cuisine,r.name
+        SELECT o.id,o.total,r.cuisine,r.name,o.placed_at
         FROM orders o JOIN restaurants r ON o.restaurant_id=r.id
         WHERE o.owner_id=$1 AND o.status='DELIVERED'
         AND NOT EXISTS (SELECT 1 FROM forgotten_orders f WHERE f.order_id=o.id)
         ORDER BY o.placed_at DESC,o.id LIMIT 30
       ) SELECT count(*)::int AS deliveries,round(avg(total))::int AS spend,
+        (SELECT mode() WITHIN GROUP (ORDER BY oi.name) FROM recent JOIN order_items oi ON oi.order_id=recent.id) AS dish,
+        mode() WITHIN GROUP (ORDER BY extract(hour from placed_at AT TIME ZONE 'Asia/Kolkata')::int) AS hour,
+        (SELECT coalesce(jsonb_array_length(state->'skipped'),0) FROM conversations WHERE owner_id=$1) AS skipped,
         mode() WITHIN GROUP (ORDER BY cuisine) AS cuisine,
         mode() WITHIN GROUP (ORDER BY name) AS restaurant,
         (SELECT round(avg(d.spice_level),1)::float FROM recent
@@ -100,7 +108,7 @@ export function genie(app: Express, pool: Pool, clock=Date.now) {
       requireRule(!chat.rows[0]?.busy,'STALE_CART','Wait for the current turn to finish.')
       await db.query(`INSERT INTO forgotten_orders(order_id)
         SELECT id FROM orders WHERE owner_id=$1 AND status='DELIVERED' ON CONFLICT DO NOTHING`,[owner])
-      await db.query("UPDATE conversations SET state=state-'suggestion' WHERE owner_id=$1",[owner])
+      await db.query("UPDATE conversations SET state=state-'suggestion'-'skipped' WHERE owner_id=$1",[owner])
     })
     res.sendStatus(204)
   })

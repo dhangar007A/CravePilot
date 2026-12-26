@@ -12,6 +12,7 @@ import { type Call, type Emit, ToolError } from './client.js'
 import { blocked, CommerceError, tighten } from '../../../../packages/commerce/src/policy.js'
 
 export type State = {
+  skipped?:string[]
   pending?: { card: Card, ref: string }, focus?: string, orderId?: string,
   uncertain?: string, lastQuestion?: string, revision?: number,
   awaitingDish?: { constraints: Constraints, quantity: number, lineRevision?: number,
@@ -109,6 +110,52 @@ export function controller(pool:Pool, clock=Date.now) {
       if (!turn.edit && intent.refusal) return finish('refusal', intent.refusal)
       let rules = tighten(awaiting?.constraints ?? {}, intent.rules)
       let quantity = intent.explicitQuantity ? intent.quantity : awaiting?.quantity ?? 1
+      if (!turn.edit && /\b(?:plan|compare cuisines|group meal)\b/.test(text)) {
+        const compareOnly = text.includes('compare cuisines')
+        if (intent.query || intent.shop || intent.list.items.length || /\b(?:not|except|dislike|instead|skip)\b/.test(text))
+          return finish('clarify','For named dishes, which items and quantities should I compare at one restaurant?')
+        if (!compareOnly && (!intent.explicitQuantity || quantity<2 || quantity>12))
+          return finish('clarify','How many servings should I plan? Try “plan a meal for 4 under ₹1200” (2–12 servings).')
+        const {max_total,...filters}=tighten(cart.constraints,rules)
+        const left=Math.min(cart.effective_budget,max_total??Infinity)-cart.total
+        if(left<quantity) return finish('refusal','There is too little budget left for that many servings.')
+        const {restaurants}=await call('search_restaurants',{...filters,limit:20,cuisine:intent.cuisine,
+          sort_by:'price',max_price:left})
+        const venues=restaurants.filter(h=>!cart.restaurant_id||h.restaurant.id===cart.restaurant_id)
+        if(compareOnly){
+          const seen=new Set<string>()
+          const options:PickOption[]=[]
+          for(const hit of venues){
+            if(seen.has(hit.restaurant.cuisine)) continue
+            const choice=compare([hit],quantity,'price')[0]
+            if(!choice || choice.total>left) continue
+            choice.reason=hit.restaurant.cuisine
+            seen.add(choice.reason)
+            options.push(choice)
+            if(options.length===3) break
+          }
+          if(!options.length) return finish('refusal','No cuisine fits this basket and budget.')
+          state.suggestion={dish:options[0]!.id,quantity,constraints:rules,revision:cart.revision,options}
+          result.suggestedRevision=cart.revision
+          result.options=options
+          return finish('status','Lowest eligible prices by cuisine for '+quantity+' serving(s). Choose one to add it.')
+        }
+        const plans=venues.flatMap(({restaurant,dishes})=>dishes.flatMap((a,i)=>dishes.slice(i+1).flatMap(b=>
+          Array.from({length:quantity-1},(_,j)=>{
+            const n=j+1,m=quantity-n
+            return {restaurant,a,b,n,m,total:n*a.price+m*b.price,eta:Math.max(a.eta_minutes,b.eta_minutes)}
+          })))).filter(p=>p.total<=left)
+        plans.sort((a,b)=>Math.abs(a.n-a.m)-Math.abs(b.n-b.m)||a.total-b.total||a.eta-b.eta)
+        const best=plans[0]
+        if(!best) return finish('refusal','No two-dish combination fits. Would you like to try one dish instead?')
+        const {a,b,n,m,total,eta,restaurant}=best
+        state.suggestion={dish:a.id,quantity:n,extra:[{dish_id:b.id,quantity:m}],constraints:rules,revision:cart.revision}
+        result.suggestedRevision=cart.revision
+        const labels=[...new Set([...a.allergens,...b.allergens])]
+        return finish('status',restaurant.name+' · '+restaurant.cuisine+' · '+n+' × '+a.name+' + '+m+' × '+b.name+
+          ' for ₹'+total+' · '+eta+' min · ₹'+(left-total)+' left. Listed allergens: '+(labels.join(', ')||'none')+
+          '. Balanced split among low-price picks. Only your profile was checked. Say “add this” to review.')
+      }
       let set = /\b(make it|change it to|set to)\b/.test(text) || /^(?:do|teen|ek|\d+)\s+kar (?:do|dena)\b/.test(text)
       const remove = /^(remove|delete|take out)\b/.test(text)
       const swap = /\b(swap|replace)\b/.test(text) || (cart.lines.length > 0 && /\b(less spicy|milder|kam spicy)\b/.test(text))
@@ -152,6 +199,8 @@ export function controller(pool:Pool, clock=Date.now) {
         const options=suggestion.options.filter((_,i)=>i!==index)
         if (suggestion.revision!==cart.revision || !options.length || options.length===suggestion.options.length)
           return finish('clarify','What should I look for instead?')
+        const skipped=suggestion.options[index!]!.id
+        state.skipped=[skipped,...(state.skipped??[]).filter(id=>id!==skipped)].slice(0,30)
         state.suggestion={...suggestion,dish:options[0]!.id,options}
         result.options=options
         result.suggestedRevision=cart.revision
@@ -345,7 +394,8 @@ export function controller(pool:Pool, clock=Date.now) {
               candidates.splice(0,candidates.length,...choices)
             }
           }
-          const options=compare(candidates,quantity,sort)
+          const fresh=candidates.map(h=>({...h,dishes:h.dishes.filter(d=>!state.skipped?.includes(d.id))}))
+          const options=compare(!query&&!intent.shop&&!repeat&&fresh.some(h=>h.dishes.length)?fresh:candidates,quantity,sort)
           const best=options[0]!
           state.suggestion = { dish:best.id, quantity, constraints:rules, revision:cart.revision,options }
           result.options=options

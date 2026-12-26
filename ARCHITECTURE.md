@@ -136,6 +136,16 @@ Genie can observe a later human turn. An external bearer client controls its own
 | Model timeout or malformed proposal | Ask for a specific dish without editing the cart. Record the failed attempt and report unknown usage if missing. | Integration tests inject a 503, malformed arguments, extra calls, a price override and a placement proposal. |
 | Cancel and simulator tick race | Both lock the order and enforce transitions against the persisted status. | Assert exactly one legal history, including no transitions after cancellation. |
 
+## Phase 2 operational checks
+
+The group planner enumerates integer splits of 2–12 servings between pairs from up to three affordable dishes per venue. It sorts by balance, total then slowest ETA. Scope is one restaurant and one profile. The host must explicitly select the bundle before an atomic add and a fresh checkout preview. Cuisine comparison picks one affordable dish per distinct cuisine.
+
+The supplemental suite tests an offline ranking variant after filtering. Preference uses similarity to spice 2 (30%), then rating (20%), remaining budget (20%), speed (15%), prior deliveries (10%) and breakfast fit (5%). With no history it changed five of six city winners. No preference labels established an improvement, so the release retains deterministic sorting.
+
+Hashed static assets support immutable caching. Personal responses retain no-store. LOG_REQUESTS=1 adds tool names, timing, success flags and the chat request ID. Shutdown ends lingering HTTP connections after ten seconds. Weather retries one 502/503/504 within the original timeout. A 429 opens a cross-city cooldown of at least a minute, including numeric Retry-After. No checkout retry is added.
+
+The supplemental restore rehearsal transfers synthetic purchase records into a separately migrated and seeded test schema, checks full row equality, resets the event sequence and inspects the history query plan. It excludes credentials and is not a production backup. On 30 synthetic receipts PostgreSQL chose a sequential scan (0.049 ms execution on one local run). This does not establish production throughput.
+
 ## Evidence for review
 
 Run `npm ci` and `npm test` for the decision tests. Run `npm run test:integration` for the real database and HTTP boundary. The [integration cases](apps/server/test/integration.test.ts) cover auth, isolation, SDK discovery, ingredient restrictions, stale quotes, response recovery, rollback, expiry while waiting on a database lock, simultaneous confirmation and event history. They do not test a live model or human consent.

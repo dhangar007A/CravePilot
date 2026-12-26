@@ -23,7 +23,9 @@ The participant owns final review, submission and the walkthrough. Keep public m
 
 **25 December, first release live** — [Build 95c1434](https://github.com/dhangar007A/CravePilot/actions/runs/51814128390) includes the five-stage delivery timeline, city weather, group contributions, cost and speed comparisons, more ingredient aliases, an [evaluation dashboard](../evals/DASHBOARD.md), English and Hindi speech input selection, request IDs, budget progress and resettable history summaries.
 
-**Still open** — Verify speech on real devices and recheck weather availability from Render. The browser test simulates speech recognition. Open-Meteo returned HTTP 429 on Render and the app showed meal-time picks. Remaining work includes meal planning across cuisines, broader language coverage, monitoring and recovery checks, keyboard shortcuts, optional dark mode and a larger independent evaluation set. The proposed ranking weights are experimental.
+**26 December implementation** — Added a bounded two-dish group planner, cuisine comparison, additional Hinglish and spelling patterns, dark mode, keyboard shortcuts, remembered skips, favourite dish and ordering hour. Added request-linked tool timing, static asset caching, bounded HTTP shutdown, provider cooldown, and an [independent regression matrix](../evals/SUPPLEMENTAL.md). The offline ranking experiment changed five of six top picks without demonstrating better relevance. The original ranking stays in use.
+
+**Verification limits** — Hindi input uses simulated recognition in Chrome. A physical microphone and accent accuracy remain unverified. Weather depends on shared provider capacity. The restore exercise covers synthetic purchase records, with no transfer of live accounts. The planner uses the current profile and affordable pairs at one restaurant. It cannot infer other diners’ restrictions.
 
 11. **Delivery timeline** — Show five live stages, receipt recovery, cancellation window, event history and reconnect state.
 12. **Weather suggestions** — Use coarse city conditions only with an approved provider. Retain time-based ranking when unavailable.

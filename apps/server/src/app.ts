@@ -77,7 +77,10 @@ export function createApp(pool: Pool, clock = Date.now) {
     console.error('Request failed', err?.code ?? err?.name)
     res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Unable to process request.' })
   }
-  app.use(express.static('apps/web/dist'))
+  app.use(express.static('apps/web/dist',{setHeaders(res,file){
+    if(/[\\/]assets[\\/][\w.-]+-[\w-]{8,}\.(js|css|woff2)$/.test(file))
+      res.setHeader('Cache-Control','public, max-age=31536000, immutable')
+  }}))
   app.use(handleError)
   return app
 }

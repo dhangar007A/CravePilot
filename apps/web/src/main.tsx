@@ -30,6 +30,8 @@ const shortcuts = [
   [Zap, 'In 30 minutes', 'I want a meal in 30 minutes'],
   [WandSparkles, 'Meal idea', 'What should I eat right now?'],
   [History, 'My usual', 'Suggest my usual'],
+  [History, 'Plan for two', 'Plan a meal for 2'],
+  [History, 'Compare cuisines', 'Compare cuisines'],
   [CloudSun, 'Weather pick', 'Suggest a meal for the weather'],
 ] as const
 const labels:Record<string,string> = {
@@ -40,7 +42,7 @@ const labels:Record<string,string> = {
 const statusLabel = (v: string) => v.replaceAll('_',' ').toLowerCase()
 type Send = (text: string, edit?: Turn['edit']) => void
 type HistoryItem = { restaurant:string, order_id:string, status:string, total:number, placed_at:string }
-type Taste = {deliveries:number,spend:number|null,cuisine:string|null,restaurant:string|null,spice:number|null}
+type Taste = {dish:string|null,hour:number|null,skipped:number|null,deliveries:number,spend:number|null,cuisine:string|null,restaurant:string|null,spice:number|null}
 
 function tilt(event:PointerEvent<HTMLButtonElement>) {
   const card = event.currentTarget
@@ -185,6 +187,11 @@ function App() {
   const [messages, setMessages] = useState<Message[]>([])
   const invite = location.hash.match(/^#join=([\w-]{43})$/)?.[1]
   const [dialog, modal] = useState(invite?'join':'')
+  const [dark,setDark]=useState(()=>localStorage.getItem('twiggy.theme')==='dark')
+  useEffect(()=>{
+    document.documentElement.classList.toggle('night',dark)
+    localStorage.setItem('twiggy.theme',dark?'dark':'light')
+  },[dark])
   const [text, write] = useState('')
   const [busy, wait] = useState(false)
   const [live, working] = useState('')
@@ -235,12 +242,23 @@ function App() {
   },[profile])
   useEffect(()=>{end.current?.scrollIntoView({block:'end'})},[messages,live,busy])
   useEffect(()=>{
-    const onKey = (event:KeyboardEvent)=>{if(event.key==='Escape') modal('')}
+    const onKey = (event:KeyboardEvent)=>{
+      if(event.key==='Escape') modal('')
+      if(dialog || event.isComposing || event.repeat) return
+      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+        event.preventDefault()
+        input.current?.focus()
+      }
+      if(event.altKey && event.key.toLowerCase()==='j'){
+        event.preventDefault()
+        setDark(d=>!d)
+      }
+    }
     const sync = ()=>{if(!busy) void api<Cart>('commerce/view_cart',{}).then(setCart).catch(guard)}
     window.addEventListener('keydown',onKey)
     window.addEventListener('focus',sync)
     return ()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('focus',sync)}
-  },[busy])
+  },[busy,dialog])
   async function send(message:string, edit?:Turn['edit']) {
     if (!message.trim() || busy) return
     const body: Turn = { turn_id:crypto.randomUUID(), message:message.trim(), edit,
@@ -301,6 +319,7 @@ function App() {
       <section className="chat">
         <div className="row title"><h2><Sparkles size={20} fill="currentColor"/>Genie</h2>
           <div className="tools">
+          <button className="icon" title="Dark mode (Alt+J) · Focus message (Ctrl+K)" aria-label="Dark mode" aria-pressed={dark} onClick={()=>setDark(d=>!d)}>{dark?'☀':'☾'}</button>
           <button className="icon" title={voice?'Mute speech':'Read replies aloud'} aria-label="Read replies aloud" aria-pressed={voice} onClick={()=>{if(voice) window.speechSynthesis?.cancel();speak(!voice)}}>{voice?<Volume2/>:<VolumeOff/>}</button>
           <button disabled={busy} onClick={async()=>{try{await api('chat',undefined,'DELETE');setMessages([]);write('');warn('');input.current?.focus()}catch(err){guard(err)}}}><RotateCcw size={15}/>New chat</button>
           </div>
@@ -354,11 +373,14 @@ function App() {
     }}/>}
     {(dialog==='login' || dialog==='preferences') && <Account email={email} initial={profile} auth={dialog==='login'} close={()=>modal(invite?'join':'')} refresh={()=>location.reload()}/>}
     {dialog==='orders'&&<Dialog title="Order history" close={()=>{modal('');resetMemory(false)}}>
-      {!!taste?.deliveries && <section className="groupSummary">
+      {taste && (!!taste.deliveries||!!taste.skipped) && <section className="groupSummary">
         <b>From {taste.deliveries} {taste.deliveries===1?'delivery':'deliveries'}</b>
+        <small>Skipped picks · {taste.skipped??0}</small>
+        {!!taste.deliveries && <>
+        <small>Usual dish · {taste.dish} · {taste.hour}:00 IST</small>
         <small>Most frequent cuisine · {taste.cuisine}</small>
         <small>Most visited · {taste.restaurant}</small>
-        <small>Mean spend ₹{taste.spend} · Average spice {taste.spice}/5</small>
+        <small>Mean spend ₹{taste.spend} · Average spice {taste.spice}/5</small></>}
         <button className="link" disabled={busy} onClick={async()=>{
         if(!reset){resetMemory(true);return}
         try{await api('memory',undefined,'DELETE');location.reload()}catch(err){modal('');guard(err)}

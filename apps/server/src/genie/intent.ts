@@ -74,6 +74,17 @@ function foodList(request:string) {
 
 export function interpret(source: string, user: Profile) {
   const text = source.toLowerCase().replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/biryanis/g,'biryani')
+    .replace(/\b(?:south indian food|south-indian|dakshin bharatiya|south indian cuisine)\b/g,'south indian')
+    .replace(/\b(?:north-indian|uttar bharatiya|north indian cuisine)\b/g,'north indian')
+    .replace(/\b(?:chineese|chinese food|chinesse)\b/g,'chinese')
+    .replace(/\b(order|plate|plates|add|get|mujhe) dosai\b/g,'$1 dosa')
+    .replace(/\b(?:dosha|dossa)\b/g,'dosa').replace(/\b(?:idlee|idilli)\b/g,'idli')
+    .replace(/\b(?:moongphali|peenuts?|groundnuts?)\b/g,'peanut')
+    .replace(/\b(?:peanut|milk|egg|dairy) (?:mat dalna|mat daalna|ke bina)\b/g,s=>'without '+s.split(' ')[0])
+    .replace(/^(?:aur )?(?:sasta|sasti|kam daam wala)[.! ]*$/,'cheaper')
+    .replace(/^(?:aur )?(?:jaldi wala|jaldi aane wala)[.! ]*$/,'faster')
+    .replace(/^(?:aur )?(?:kam teekha|kam tikha)[.! ]*$/,'less spicy')
+    .replace(/^(?:nahi|nahin)[, ]+(?:ise )?(\d+|do|teen|ek) kar do[.! ]*$/,'make it $1')
     .replace(/dessert\b|sweets?\b|meetha\b/g,'desserts').replace(/(?:teekha|tikha)/g,'spicy')
     .replace(/\b(?:dosaah|dosaas?|dosae)\b/g,'dosa').replace(/\bidl(?:y|ies)\b/g,'idli')
     .replace(/\b(?:panir|panner|paneeer)\b/g,'paneer').replace(/\b(?:biriyani|biryanee|briyani)\b/g,'biryani')

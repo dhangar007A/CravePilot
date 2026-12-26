@@ -243,3 +243,26 @@ fieldset{padding:0;border:0;margin:0}
 @keyframes hello{0%{transform:translateY(7px) rotateY(24deg)}40%{transform:translateY(-6px) rotateY(-14deg)}70%{transform:translateY(2px) rotateY(5deg)}}
 @keyframes float-in{0%,100%{translate:0 0}45%{translate:0 -6px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Dark surfaces keep the existing illustration palette. */
+.night {color-scheme:dark;--line:#494259;--muted:#c7bed6;--v:#c0a4ff;background:#15131d;color:#f1edf9}
+.night body {background:radial-gradient(ellipse at 25% 10%,#302344,transparent 65%)}
+.night :is(header,aside,.chat,.dialog,dialog,.composer,.title,.answer,.choices li,.groupSummary,.cartTitle,.tracking,footer,.options,.bubble,.feed,.messages,.welcome,.modal,.side,.review,.empty,.actions,form,details,summary,.tools,article,section) {background-color:#211e2d;color:#eeeaf9;border-color:var(--line)}
+.night :is(button,input,select,textarea,.choices li,.composer,.review,.groupSummary,details,.tracking) {background:#322c43;color:#efeaff;border-color:#574d6a}
+.night :is(h1,h2,h3,label,b,p,strong,small,summary,a,.brand,.title h2,.choices small,.choices b,.composer input,.tools button,.empty b){color:#e4daff}
+.night :is(.primary,.send,.logo,.mine) {background:#7042d2;color:white}
+.night button:hover{background:#523b81;color:white}
+.night :is(input,textarea)::placeholder{color:#c2b7d6}
+.night progress{accent-color:#ba9aff}
+@media(prefers-reduced-motion:no-preference){
+  .tracking{animation:receiptIn .28s ease-out}
+  @keyframes receiptIn{from{opacity:.3;transform:translateY(5px)}}
+}
+
+.night :is(.approval,.prefs,.stepper,.split,.groupInvite,.approvalStep,.limits span,.cartTitle span,.tracking.stopped,.basketBar,.modal input,.tags button[aria-pressed=true]){background:#342c48;color:#eee6ff;border-color:#615379}
+.night .chat{background-image:none}
+.night .composer{box-shadow:0 0 0 3px #423656}
+.night .composer:focus-within{box-shadow:0 0 0 3px #9777da}
+.night .bubble{background:#6739bb}
+.night .idea{background:#403342}
+.night .idea span{color:white}

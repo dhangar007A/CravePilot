@@ -69,6 +69,12 @@ Authenticated `GET /api/memory` returns `deliveries`, average receipt `spend`, m
 
 Each response carries a server-generated `X-Request-ID`. Set `LOG_REQUESTS=1` for JSON logs of route templates, method, status, elapsed milliseconds and that ID. The middleware omits payloads, query strings, headers and identities.
 
+### Planner and memory additions
+
+Chat supports a read-only plan for 2–12 servings using eligible low-price candidates at one venue. An explicit selection applies both servings groups through one revision-checked add. Compare cuisines can return up to three distinct cuisine choices. No additional MCP tools are registered.
+
+GET /api/memory also returns dish (most frequent delivered line name), hour (modal placement hour in IST) and skipped (number of remembered distinct skips, zero or null if absent). DELETE clears skips and remembered deliveries together. General suggestions deprioritize up to 30 skipped IDs when alternatives are available. Named and repeat queries remain available.
+
 ### Group contributions
 
 Authenticated `POST /api/group` accepts the strict [group request union](../packages/contracts/src/group.ts). These browser actions leave MCP discovery at eight tools.

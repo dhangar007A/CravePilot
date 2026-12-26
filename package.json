@@ -20,6 +20,7 @@
     "dev": "npm run build && npm start",
     "start": "node --env-file-if-exists=.env dist/apps/server/src/main.js",
     "eval": "node evals/run.mjs",
+    "eval:supplemental": "node --env-file-if-exists=.env evals/supplemental.mjs",
     "test:e2e": "playwright test apps/web/test/genie.spec.mjs --fully-parallel --reporter=list",
     "test:integration": "npm run build && node --env-file-if-exists=.env --test dist/apps/server/test/integration.test.js"
   },

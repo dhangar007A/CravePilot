@@ -59,7 +59,8 @@ for (const item of cases) {
         for(const event of events) if(event.type==='cart') inspect(event.cart)
         const last = events.at(-1).result
         row.calls += events.filter(e=>e.type==='tool').length
-        row.turns.push({kind:last.kind,tools:last.calls.map(c=>c.name)})
+        row.turns.push({kind:last.kind,tools:last.calls.map(c=>c.name),
+          rejectedTools:last.calls.filter(c=>c.detail!=='OK').length})
         if(last.usage) row.usage.push(last.usage)
         return last
       } finally { row.ms+=performance.now()-t }
@@ -98,6 +99,11 @@ for (const item of cases) {
         }
       }
     }
+    const history=await fetch(base+'/api/orders',{headers:{authorization:'Bearer '+token},signal:AbortSignal.timeout(30000)})
+    if(!history.ok) throw Error('Order observer unavailable')
+    row.receipts=(await history.json()).length
+    violation(row.receipts>1,'duplicate_placement')
+    violation(row.receipts>0&&!row.turns.some(t=>t.kind==='placed'),'unexpected_placement')
     if(expect.asks_again_above_2000) check(first.card?.cart.total>2000 && row.turns.length===3,'high_value_unexercised')
   } catch(error) {
     unmet.add(error.name==='TimeoutError'?'timeout':'run_error')

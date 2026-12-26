@@ -725,6 +725,41 @@ test('PostgreSQL, Express and Streamable HTTP', async t => {
     assert.ok(!preview.order)
   })
 
+  await t.test('meal planning is read-only, capped and adds the reviewed pair atomically',async()=>{
+    const u=await token({...info,budget:2000})
+    const plan=await chat(u,'Plan a meal for 4 under ₹1200')
+    assert.equal(plan.kind,'status',plan.text)
+    assert.ok(!plan.calls.some(c=>c.name==='add_to_cart'))
+    const added=await chat(u,'add this')
+    assert.equal(added.kind,'preview',added.text)
+    assert.equal(added.cart!.lines.length,2)
+    assert.equal(added.cart!.lines.reduce((s,l)=>s+l.quantity,0),4)
+    assert.ok(added.cart!.total<1200)
+    const nope=await chat(await token(),'Plan a meal for 4 under ₹100')
+    assert.equal(nope.kind,'refusal')
+    const guest=await token()
+    const choices=await chat(guest,'Compare cuisines')
+    assert.ok(choices.options && choices.options.length>=2)
+    assert.equal(new Set(choices.options.map(x=>x.reason)).size,choices.options.length)
+    await chat(guest,'skip the first')
+    const stats=await fetch(base+'/api/memory',{headers:{authorization:'Bearer '+guest}})
+    assert.equal((await stats.json()).skipped,1)
+  })
+  await t.test('weather retries one transient status but shares rate-limit cooldown',async()=>{
+    let requests=0,now=0
+    const read=weatherClient(async()=>{
+      requests++
+      if(requests===1) return new Response(null,{status:503})
+      if(requests===2) return new Response(null,{status:429,headers:{'Retry-After':'90'}})
+      return Response.json({current:{temperature_2m:32,precipitation:0}})
+    },()=>now)
+    assert.equal(await read('Mumbai'),null)
+    now=70000
+    assert.equal(await read('Delhi'),null)
+    assert.equal(requests,2)
+    now=90000
+    assert.equal(await read('Delhi'),'hot')
+  })
   await t.test('city weather caches simultaneous requests and handles provider outages',async()=>{
     const urls:string[]=[]
     let time=0

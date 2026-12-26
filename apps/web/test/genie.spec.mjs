@@ -215,3 +215,17 @@ test('a mobile friend can contribute but only the host can approve the revised t
     await expect(menu).toContainText('invitation is unavailable')
   } finally {await friend.close()}
 })
+
+test('shortcuts and theme persist without submitting a message',async({page})=>{
+  await page.setViewportSize({width:360,height:800})
+  await page.goto(base)
+  const theme=page.getByRole('button',{name:'Dark mode'})
+  await theme.click()
+  await page.reload()
+  await expect(theme).toHaveAttribute('aria-pressed','true')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByLabel('Message Genie')).toBeFocused()
+  await page.keyboard.press('Alt+j')
+  await expect(theme).toHaveAttribute('aria-pressed','false')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})

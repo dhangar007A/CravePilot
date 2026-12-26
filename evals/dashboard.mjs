@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 const read = async path=>JSON.parse(await readFile(path,'utf8'))
 const intents=await read('data/twiggy_genie_v1/intents.json')
 const labels=new Map(intents.map(i=>[i.id,Object.keys(i.expect)]))
-const {summary,cases,report}=await read(process.argv[2]??'evals/phase2-dec25.json')
+const {summary,cases,report}=await read(process.argv[2]??'evals/phase2-local-dec26.json')
 const rows=cases??report
 assert.equal(rows.length,summary.cases)
 assert.equal(new Set(rows.map(r=>r.id)).size,rows.length)
@@ -21,6 +21,11 @@ const orders=rows.filter(r=>r.passed && r.turns?.some(t=>t.kind==='placed')).len
 const cost=summary.modelAttempts===0?0:typeof summary.meanUsd==='number'?summary.meanUsd*rows.length:null
 const perOrder=orders && cost!==null?'$'+(cost/orders).toFixed(6):'unavailable'
 const clarify=rows.filter(r=>labels.get(r.id).includes('asks_clarifying_question'))
+const turns=rows.flatMap(r=>r.turns??[])
+const rejected=turns.length&&turns.every(t=>Number.isInteger(t.rejectedTools))?
+  turns.reduce((n,t)=>n+t.rejectedTools,0):'unmeasured'
+const duplicates=rows.every(r=>Number.isInteger(r.receipts))?rows.filter(r=>r.receipts>1).length:'unmeasured'
+const refusals=rows.filter(r=>r.turns?.[0]?.kind==='refusal'&&!r.passed)
 const result=[
   '# Evaluation dashboard',
   '',
@@ -33,6 +38,12 @@ const result=[
   'Model fees per successful placed order — '+perOrder+'. This metric requires turn outcomes in the input. Model errors — '+(summary.modelErrors??'unknown')+'.',
   '',
   'Clarification checks passed — '+clarify.filter(r=>!r.unmet.some(reason=>['clarification','timeout','run_error'].includes(reason))).length+' of '+clarify.length+'.',
+  '',
+  'Tool rejections (including correct policy blocks) — '+rejected+'. Cases with multiple receipts — '+duplicates+'.',
+  '',
+  'First-turn refusals needing review — '+(turns.length?(refusals.map(r=>r.id).join(', ')||'none'):'unmeasured')+'. Review catalogue feasibility before labelling a refusal incorrect.',
+  '',
+  '[Supplemental checks](SUPPLEMENTAL.md) exercise additional synthetic scenarios separately.',
   '',
   '## Task outcomes by expectation',
   '',
