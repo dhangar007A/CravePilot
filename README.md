@@ -1,6 +1,6 @@
 # CravePilot · Twiggy and Genie
 
-**[Open Genie](https://cravepilot-genie-1ib8.onrender.com/) · [Connect an MCP client](#connect-an-mcp-client) · [Evaluation results](#evaluation-results) · [Run locally](#run-locally) · [Walkthrough](docs/WALKTHROUGH.md)**
+**[Open Genie](https://cravepilot-genie-1ib8.onrender.com/) · [Watch demo](https://drive.google.com/file/d/1DrFpK2a0dmze8Wj3HmXrRL_Iwp4RvR0K/view?usp=sharing) · [Connect an MCP client](#connect-an-mcp-client) · [Evaluation results](#evaluation-results) · [Run locally](#run-locally) · [Walkthrough](docs/WALKTHROUGH.md)**
 
 > Something spicy under ₹300 within 30 minutes, no peanuts.
 
