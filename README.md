@@ -1,44 +1,133 @@
 # CravePilot · Twiggy and Genie
 
-**[Open Genie](https://cravepilot-genie-1ib8.onrender.com/) · [Connect an MCP client](#connect-an-mcp-client) · [Run locally](#run-locally) · [Evaluation results](#evaluation-results) · [Architecture](ARCHITECTURE.md) · [Walkthrough](docs/WALKTHROUGH.md)**
+**[Open Genie](https://cravepilot-genie-1ib8.onrender.com/) · [Connect an MCP client](#connect-an-mcp-client) · [Evaluation results](#evaluation-results) · [Run locally](#run-locally) · [Walkthrough](docs/WALKTHROUGH.md)**
 
-> “Order something spicy under ₹300 in 30 minutes. No peanuts. I’m vegetarian.”
+> Something spicy under ₹300 within 30 minutes, no peanuts.
 
-Genie turns that request into a reviewable cart. You can change quantities, invite a friend or decline before checkout. Other assistants can do the same through Twiggy’s authenticated MCP server.
+CravePilot turns a food request into a cart you can inspect, edit and approve. **Genie** is the chat interface. **Twiggy** serves 3,000 dishes from 120 restaurants in six Indian cities. Genie and external assistants use the same eight authenticated MCP tools.
 
-[![Genie’s desktop home screen with four meal shortcuts, chat, live cart and saved preferences](docs/genie-desktop.png)](https://cravepilot-genie-1ib8.onrender.com/)
+[![Genie on desktop with meal planning, cuisine comparison, saved preferences and the live cart](docs/genie-desktop-dec26.png)](https://cravepilot-genie-1ib8.onrender.com/)
 
-**6 cities · 120 restaurants · 3,000 dishes · 8 MCP tools**
+The public demo uses rules-based routing and real MCP calls. Orders and deliveries are simulated. No payment or model key is required. Use fictional details because the service stores chat history. If the free host is waking up, [check readiness](https://cravepilot-genie-1ib8.onrender.com/health).
 
-The [live demo](https://cravepilot-genie-1ib8.onrender.com/) uses a rules-based controller and real MCP calls. Orders and deliveries are simulated. No model key is required. The free service may take a moment to wake up. [Check readiness](https://cravepilot-genie-1ib8.onrender.com/health).
+**[26 December release](https://github.com/dhangar007A/CravePilot/actions/runs/51906248346)** · [34/40 supplied tasks](evals/DASHBOARD.md) · [160/160 supplemental checks](evals/SUPPLEMENTAL.md) · [11 public browser scenarios](docs/RELEASE.md#26-december-release-evidence)
 
 ## Try an order
 
 <table>
 <tr>
-<td width="52%" valign="top">
+<td width="60%" valign="top">
 
 ### Start as a guest
 
-1. Open Genie in a fresh browser session. The default guest is vegetarian and based in Bengaluru.
-2. Paste the request above. Expand **tool calls** to see the menu search and cart update.
-3. Ask **“Make it two”**. Two ₹272 servings exceed the limit. Review the cart to see that it still contains one serving.
-4. Choose **No thanks** to stop, or confirm a simulated order and watch delivery updates in chat.
+1. Open Genie in a fresh browser session. The default guest is vegetarian, in Bengaluru, with a ₹500 budget.
+2. Paste the request above. Expand **tool calls** to see what Genie searched and added.
+3. In the pictured example, the dosa costs ₹272 and arrives in an estimated 19 minutes. **Under ₹300** means a maximum of ₹299.
+4. Say **“Make it two”**. Two servings cost ₹544, so Genie keeps one in the cart.
+5. Select **Review order** to see a fresh preview. Choose **No thanks** to decline or **Place order** to watch a simulated delivery.
+
+### Test an unsupported allergy
+
+Start a fresh session and try “Order idli. Allergies: sesame and dairy”. Sesame is missing from the catalogue labels, so Genie stops before adding anything. Menu data cannot establish kitchen cross-contact safety.
 
 </td>
 <td valign="top">
 
-### Check the preview
-
-<img src="docs/genie-approval.png" width="290" alt="Mobile preview for one Mysore Masala Dosa at ₹272 with a 19-minute ETA, vegetarian diet and peanut exclusion">
+<img src="docs/genie-preview-dec26.png" width="265" alt="Genie in dark mode showing the ₹272 dosa, 19-minute ETA, peanut exclusion and separate approval buttons">
 
 </td>
 </tr>
 </table>
 
-The preview distinguishes the current order’s limits from saved defaults. “Under ₹300” means ₹299 or less. Allergen checks rely on the supplied menu labels. Use fictional addresses and test credentials.
+## Connect an MCP client
 
-**[Mobile home screen](docs/genie-mobile.png) · [More walkthrough scenarios](docs/RELEASE.md#your-review-before-submission) · [Browser tests](apps/web/test/genie.spec.mjs)**
+| Setting | Value |
+| --- | --- |
+| Transport | Streamable HTTP |
+| Server URL | `https://cravepilot-genie-1ib8.onrender.com/mcp` |
+| Authentication | `Authorization: Bearer <token>` on each request |
+| Test identity | `POST /api/eval/token` creates a fresh user and empty cart. The token lasts 24 hours. |
+
+### Get a test token
+
+Run this in PowerShell. The response has the form `{"token":"..."}`. Use the value of `$session.token` in your client's private bearer field. Keep the same token throughout the exercise and out of logs and screenshots.
+
+```powershell
+$base = 'https://cravepilot-genie-1ib8.onrender.com'
+$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body
+```
+
+The profile accepts `veg`, `jain`, `eggetarian` or `nonveg`. The six cities are Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. Budgets are in whole rupees.
+
+### Verify the connection in MCP Inspector
+
+Connect with the settings above and list the tools. Expect eight tools with input and output schemas. A normal browser tab lacks the bearer credential and returns HTTP 401.
+
+1. Call `get_menu` with `{"restaurant_id":"R001"}`.
+2. Try `add_to_cart` with `{"dish_id":"D0010"}`. This dish lists peanut. Expect `ALLERGEN_CONFLICT` and an empty `view_cart` result.
+3. Add `D0001` instead. With the sample profile, expect one ₹343 dosa. Call `preview_order` with `{}` and show the returned quote to the user.
+4. Wait for explicit approval. Only then call `place_order` with the private `confirmation_id`. Track the result by `order_id`. Reusing the same confirmation must fail.
+
+An external client controls its own conversation. It must show the review and wait for consent before calling placement. See the [full interface contract](docs/CONTRACT.md) for error handling, request constraints and second approvals.
+
+<details>
+<summary>Local Inspector, REST and account endpoints</summary>
+
+After [starting the local server](#run-locally), change `$base` to `http://127.0.0.1:3000` and run the token request again. Connect Inspector to `http://127.0.0.1:3000/mcp`. Tokens belong to the server that issued them.
+
+### Try the same search over REST
+
+```powershell
+$headers = @{ Authorization = "Bearer $($session.token)" }
+$filters = '{"max_price":299,"max_eta_minutes":30,"min_spice":4}'
+$result = Invoke-RestMethod -Method Post -Uri "$base/api/commerce/search_restaurants" -Headers $headers -ContentType 'application/json' -Body $filters
+$result.restaurants.dishes | Select-Object id,name,price,eta_minutes
+```
+
+All eight operations accept JSON at `POST /api/commerce/<tool_name>`. Browser accounts use `POST /api/signup` with email, password (10–256 characters) and a profile containing city, diet, allergens, budget, address, lat and lng. Use `POST /api/login` with email and password, `GET /api/profile`, `PUT /api/profile` with the complete profile, and `POST /api/logout`. Login and signup issue an HttpOnly session cookie. MCP always requires a bearer token.
+
+</details>
+
+## How checkout works
+
+A single Node.js service hosts React, Express, the official MCP TypeScript SDK and the delivery simulator. PostgreSQL stores profiles, carts, approvals, orders and events. Zod validates requests and results.
+
+| Stage | MCP tools | What the server checks |
+| --- | --- | --- |
+| Find food | `search_restaurants`, `get_menu` | City, opening status, diet, allergens, price, rating and ETA |
+| Edit | `add_to_cart`, `view_cart` | Owner, restaurant, cart revision and total across all servings |
+| Approve | `preview_order`, `place_order` | A single-use confirmation tied to the owner and quote expires after five minutes. Edits invalidate it. Above ₹2,000, a second approval is required. |
+| Follow up | `track_order`, `cancel_order` | Order ownership and current delivery stage |
+
+- **Before ranking**, commerce filters by the stored profile and request. ETA combines preparation with estimated travel at 20 km/h. A single-restaurant basket uses its slowest item.
+- **Before placing**, the server locks the basket, recomputes the quote and checks the owner, revision and five-minute deadline. A change invalidates the previous approval.
+- **Above ₹2,000**, the first approval returns `NEEDS_SECOND_CONFIRMATION`. Show the total again and wait for another yes before using the new `approval.confirmation_id`. The original expiry still applies.
+- **If the response is lost**, use `track_order` with the saved `preview_ref` to recover the receipt before attempting any further write. A unique database constraint permits at most one order per preview.
+
+[Architecture and trade-offs](ARCHITECTURE.md) · [Checkout policy](packages/commerce/src/checkout.ts) · [MCP adapter](apps/server/src/mcp/adapter.ts) · [Genie controller](apps/server/src/genie/controller.ts) · [Dataset notes](docs/DATASET.md)
+
+## Plan a meal with Genie
+
+- Try **Plan for two** or “Plan a meal for 4 under ₹1200”. Genie compares two-dish splits at one restaurant for 2–12 servings. It checks the current profile only. Ask guests about their restrictions before committing. Select **Add this** to review both lines together.
+- **Compare cuisines** shows low-price options across distinct cuisines. Try “skip the first”, then look in order history to reset recommendation memory. Genie prefers other dishes in later general suggestions when alternatives exist.
+- Use **Ctrl/Command + K** to focus chat and **Alt + J** to switch themes. The theme button saves the choice in this browser.
+- Try “Mujhe do plate idlee 500 ke andar”. Voice entry still requires review. Browser recognition varies by device.
+
+## Compare meals or order several dishes
+
+![Genie comparing three lunch options by price, speed and dietary labels](docs/genie-choices.png)
+
+- Ask **“Suggest lunch under ₹400, no peanuts”**. Compare up to three eligible dishes by total price, rating, ETA, spice and declared allergens. Try **“Add the second one”** or **“Dusra wala add karo”**. The selected dish still needs a preview and approval.
+- With an empty Bengaluru cart and a ₹1,800 profile budget, try **“Mujhe do plate masala dosa aur ek idly 1500 ke andar”**. Genie looks for one restaurant that can serve the whole list. Try **“Change the idli to two”**, then **“Isme se idli hata do”**.
+- Try **“Show me idli and masala dosa”** to see a combined quote without editing the cart. **Add this** adds both dishes. For a direct order, use **“Order”** instead. Requests support up to six named dishes. Unavailable combinations and totals above the cap leave the cart intact.
+
+## Live ordering features
+
+- **Tracking** — Orders progress from `PLACED` to `ACCEPTED`, `PREPARING`, `OUT_FOR_DELIVERY` and `DELIVERED` at 15-second intervals. Cancel before preparation starts. The simulator clock is independent of the menu ETA.
+- **Weather** — A weather request sends fixed city-centre coordinates to [Open-Meteo](https://open-meteo.com/). Successful readings last 15 minutes. The public host encountered HTTP 429 during testing. Genie labels the fallback and uses meal-time suggestions. Rate limits pause fresh lookups across cities for at least one minute.
+- **Memory** — Open **Orders** to see your frequent dishes, cuisine, restaurant, usual ordering hour and skipped picks. Resetting recommendations retains receipts, chat and dietary settings.
+- **Voice** — Select English or Hindi recognition on supported browsers. The transcript stays editable. Read-aloud uses English. The automated test uses simulated recognition. Physical microphone behavior remains device-dependent.
 
 <details>
 <summary>Personal picks, Hinglish and voice input</summary>
@@ -63,97 +152,7 @@ Anyone with the link can add eligible items for 30 minutes. The link never grant
 
 </details>
 
-## Live ordering features
-
-- **Delivery** — The five-stage timeline uses server events. Reload to recover receipts, or choose **Refresh status** while tracking. Cancellation closes when preparation begins.
-- **Weather pick** — [Open-Meteo](https://open-meteo.com/) receives fixed city-centre coordinates. Readings stay cached for 15 minutes. No address or transcript goes to the weather service. During the 25 December check, weather worked locally. On Render, Open-Meteo rate-limited Delhi and Mumbai (HTTP 429). Genie labelled the fallback and suggested a meal for the time of day. Another request can check again after one minute.
-- **Group spending** — Invite friends, let them add a nickname and see individual subtotals in the host cart. A budget bar shows how much the group has used. The guest’s own allowance applies across their additions.
-- **Voice** — Choose EN or हिं for English or Hindi recognition on supported browsers. Review the transcript before sending. Speech synthesis reads Genie’s English replies. Hindi ordering covers common dishes and exclusions, with limited vocabulary.
-- **Order memory** — Open **Orders** after a delivery to review recent tastes or reset personalization without deleting receipts. Say “skip the first one” to hide a recommendation in the current comparison.
-
-## Compare meals or order several dishes
-
-![Genie comparing three lunch options by price, speed and dietary labels](docs/genie-choices.png)
-
-- Ask **“Suggest lunch under ₹400, no peanuts”**. Compare up to three eligible dishes by total price, rating, ETA, spice and declared allergens. Try **“Add the second one”** or **“Dusra wala add karo”**. The selected dish still needs a preview and approval.
-- With an empty Bengaluru cart and a ₹1,800 profile budget, try **“Mujhe do plate masala dosa aur ek idly 1500 ke andar”**. Genie looks for one restaurant that can serve the whole list. Try **“Change the idli to two”**, then **“Isme se idli hata do”**.
-- Try **“Show me idli and masala dosa”** to see a combined quote without editing the cart. **Add this** adds both dishes. For a direct order, use **“Order”** instead. Requests support up to six named dishes. Unavailable combinations and totals above the cap leave the cart intact.
-
-See the [three-phase roadmap](docs/ROADMAP.md) for the implementation backlog, safety checks and release plan.
-
-## How checkout works
-
-Genie uses the same MCP endpoint as an external assistant. The Node service checks the authenticated user’s profile and cart in PostgreSQL. The server enforces the purchase rules even when an optional model proposes a search.
-
-| Stage | MCP tools | What the server checks |
-| --- | --- | --- |
-| Find food | `search_restaurants`, `get_menu` | City, opening status, diet, allergens, price, rating and ETA |
-| Edit | `add_to_cart`, `view_cart` | Owner, restaurant, cart revision and total across all servings |
-| Approve | `preview_order`, `place_order` | A single-use confirmation tied to the owner and quote expires after five minutes. Edits invalidate it. Above ₹2,000, a second approval is required. |
-| Follow up | `track_order`, `cancel_order` | Order ownership and current delivery stage |
-
-Orders are simulated. The status changes every 15 seconds, with cancellation allowed through ACCEPTED. Delivery ETA is calculated separately from the simulated clock. Ingredients and allergens are based on catalogue labels only.
-
-[API contract](docs/CONTRACT.md) · [Commerce code](packages/commerce/src) · [Genie controller](apps/server/src/genie/controller.ts) · [Dataset notes](docs/DATASET.md)
-
-## Connect an MCP client
-
-1. Choose Streamable HTTP and enter `https://cravepilot-genie-1ib8.onrender.com/mcp`.
-2. Request a fresh test identity using the PowerShell snippet below.
-3. Set `Authorization: Bearer <token>` in your client. Keep the returned token private. Opening the endpoint in a normal browser without authentication returns HTTP 401.
-
-```powershell
-$base = 'https://cravepilot-genie-1ib8.onrender.com'
-$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body
-```
-
-The token lasts 24 hours. Each request creates a separate user. In MCP Inspector, list the tools and try `get_menu` with `{"restaurant_id":"R001"}`. For the full checkout sequence, follow the [client smoke test](docs/CONTRACT.md#first-client-smoke-test).
-
-To look up a complete meal, call `search_restaurants` with `{"dish_queries":["idli","masala dosa"]}`. Each result includes one compatible match per term at the same venue. Pass the first ID as `dish_id` and the remaining IDs and quantities in `additional_items` to `add_to_cart`. Include the current `expected_revision`. Every line is checked in one transaction. See the [combined order contract](docs/CONTRACT.md#multiple-dishes-and-ranked-choices).
-
-<details>
-<summary>Local MCP Inspector and REST examples</summary>
-
-### Test token and MCP connection
-
-Run in a second PowerShell terminal. Every request creates an independent test user. The token expires after 24 hours.
-
-```powershell
-$base = 'http://127.0.0.1:3000'
-$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body
-```
-
-The response is `{"token":"..."}`. In MCP Inspector use Streamable HTTP through its proxy, connect to `http://127.0.0.1:3000/mcp` and set the `Authorization` header to `Bearer <token>` using the value of `$session.token`. Keep the credential private. List tools, call `get_menu` with `{"restaurant_id":"R001"}` and verify `D0010` cannot enter this user's cart. See [checkout examples](docs/CONTRACT.md) for the successful path.
-
-### Try the same search over REST
-
-```powershell
-$headers = @{ Authorization = "Bearer $($session.token)" }
-$filters = '{"max_price":299,"max_eta_minutes":30,"min_spice":4}'
-$result = Invoke-RestMethod -Method Post -Uri "$base/api/commerce/search_restaurants" -Headers $headers -ContentType 'application/json' -Body $filters
-$result.restaurants.dishes | Select-Object id,name,price,eta_minutes
-```
-
-All eight operations accept JSON at `POST /api/commerce/<tool_name>`. Browser accounts use `POST /api/signup` with email, password (10–256 characters) and a profile containing city, diet, allergens, budget, address, lat and lng. Use `POST /api/login` with email and password, `GET /api/profile`, `PUT /api/profile` with the complete profile, and `POST /api/logout`. Login and signup issue an HttpOnly session cookie. MCP always requires a bearer token.
-
-</details>
-
-## Plan a meal with Genie
-
-- Try **Plan for two** or “Plan a meal for 4 under ₹1200”. Genie compares two-dish splits at one restaurant for 2–12 servings. It checks the current profile only. Ask guests about their restrictions before committing. Select **Add this** to review both lines together.
-- **Compare cuisines** shows low-price options across distinct cuisines. Try “skip the first”, then look in order history to reset recommendation memory. Rejections affect general suggestions when alternatives exist.
-- Use **Ctrl/Command + K** to focus chat and **Alt + J** to switch themes. The theme button saves the choice in this browser.
-- Try “Mujhe do plate idlee 500 ke andar”. Voice entry still requires review. Browser recognition varies by device.
-
-Run `npm run eval:supplemental` after building with prepared data and an isolated TEST_DATABASE_URL ending in `_test`. See [160 supplemental checks](evals/SUPPLEMENTAL.md) for the synthetic safety matrix and logical restore rehearsal.
-
 ## Evaluation results
-
-[26 December local verification](evals/phase2-local-dec26.json) retained 34/40 successes with zero detected violations, 4.35 calls per case, 314.15 ms mean and 583 ms p95 on loopback. All 11 Chrome scenarios passed with the simulator enabled.
-
-[Open the evaluation dashboard](evals/DASHBOARD.md) for category results, missed case IDs and latency percentiles. With the original data prepared, run `node evals/dashboard.mjs` to reproduce it. To compare another run, supply its sanitized JSON path as the first argument.
 
 The [26 December public run](evals/release-dec26.json) tested all 40 supplied cases on [release b9f238b](https://github.com/dhangar007A/CravePilot/actions/runs/51906248346) with model calls disabled. No duplicate receipts were observed. MCP Inspector discovered all eight tools with both schemas. The separate SDK suite verified replay rejection, concurrent checkout, stale approvals, isolation and SSE reconnect.
 
@@ -163,9 +162,17 @@ The [26 December public run](evals/release-dec26.json) tested all 40 supplied ca
 
 **Six unmet cases** — Pune lacks paneer biryani for intent 5. The venue in intent 6 is absent. Delhi and Pune have no matching chicken biryani for 15 and 29. Mumbai and Hyderabad lack dessert venues for 20 and 34. All six remain in the denominator.
 
-Run `npm run eval` against the running app for all 40 cases or `npm run eval -- 1 5 6` for a subset. Each run creates fresh simulated users and orders. The [runner](evals/run.mjs) sends original requests through chat, records tool calls, checks observed carts against the catalogue, approves eligible previews in separate turns and reads receipts independently. Reports go to `evals/runs/`. Run `npm run test:e2e` with Chrome installed for the browser tests.
+The original suite has 40 cases across 13 distinct request texts. An unmet task can leave the cart safely empty. Zero detected violations describes the observed checks. It does not guarantee correct behavior on unseen prompts.
 
-The local runs used HTTP and the public runs used HTTPS to Singapore. All used PostgreSQL 17 and actual MCP tools. Timing sums streamed turns per case and excludes token creation, observer reads and user think time. Requests time out after 30 seconds without retries. Cost excludes local compute and infrastructure. Each run had 40 cases and 13 distinct request texts. The checks cover observed carts and receipts and cannot verify every natural-language claim.
+| Additional evidence | Result |
+| --- | --- |
+| [Public evaluation dashboard](evals/DASHBOARD.md) | 6/6 clarification checks, zero cases with duplicate receipts |
+| [Supplemental matrix](evals/SUPPLEMENTAL.md) | 160 synthetic checks passed, including 45 chat scenarios. The remaining checks use the commerce API. |
+| [Local evaluation](evals/phase2-local-dec26.json) | 34/40, 314.15 ms mean and 583 ms p95 on loopback |
+| [Automated checks](.github/workflows/checks.yml) | 10 unit tests, 39 integration results including the parent test, 11 Chrome scenarios |
+| [Restart rehearsal](evals/restart.mjs) | Old approval rejected, basket retained, one order after a fresh review |
+
+The [runner](evals/run.mjs) creates an isolated identity per case, sends requests through chat and checks the resulting basket and receipt independently. Timings include streamed turns and exclude token creation, observer reads and user think time. The timeout is 30 seconds per request. Cost covers model calls only.
 
 <details>
 <summary>Compare every recorded run, including failures and model costs</summary>
@@ -186,10 +193,6 @@ The local runs used HTTP and the public runs used HTTPS to Singapore. All used P
 | Render Phase 1, 25 Dec 2026, [aa03cf5](evals/phase1-dec25.json) | 34/40 (85%) | 0 detected | 4.35 | 1,701.28 ms / 3,217 ms | ₹0 API fees |
 | Render Phase 2, 25 Dec 2026, [95c1434](evals/phase2-dec25.json) | 34/40 (85%) | 0 detected | 4.35 | 1,789.97 ms / 3,142 ms | ₹0 API fees |
 | Render release, 26 Dec 2026, [b9f238b](evals/release-dec26.json) | 34/40 (85%) | 0 detected | 4.35 | 1,458.30 ms / 2,432 ms | ₹0 API fees |
-
-[Build 1cc198b](https://github.com/dhangar007A/CravePilot/actions/runs/51588938961) passed CI. Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` to repeat the extended checks with synthetic accounts. This adds six identities and one cancelled simulated order to the standard test. The live test checked that all eight affected menus omit descriptions, reviewed the actual cart after chat, rejected a stale quote and verified that two simultaneous placement requests produced one success and one rejection.
-
-[Build 4542dc5](https://github.com/dhangar007A/CravePilot/actions/runs/51586990865) passed CI and all five public Chrome scenarios. Add `--delivery` to the public smoke command to exercise simulated delivery, history isolation and later allergy changes. The [release checklist](docs/RELEASE.md) covers database expiry and walkthrough preparation.
 
 Both group release runs used `a10df30` on 24 December 2026. Case 2 returned a run error during concurrent Chrome and MCP testing. The cause is unknown. It passed in the isolated rerun. Neither run recorded any model calls. All four public Chrome flows passed, including the two-person group checkout, and the [CI build](https://github.com/dhangar007A/CravePilot/actions/runs/51584812945) passed.
 
@@ -224,9 +227,11 @@ CI runs with `EVAL_COMPARE_BASELINE=1`. Every originally passing intent must sti
 
 ### Install and test
 
-Use Node.js 22.12 or newer and npm. These checks require no provider credentials, database or challenge archive.
+Use Node.js 22.12 or newer and npm. These checks require no provider credentials, database or challenge archive. Skip the first two commands if you already have the repository open.
 
 ```sh
+git clone https://github.com/dhangar007A/CravePilot.git
+cd CravePilot
 npm ci
 npm run typecheck
 npm test
@@ -264,23 +269,29 @@ npm run dev
 
 The seed imports the restaurant and dish JSON in one transaction. Repeating it restores the source catalogue and leaves users, carts and order history intact. Check [API readiness](http://127.0.0.1:3000/health). For a compiled build use `npm start`. The default host is loopback. Stop a foreground server with Ctrl+C, then use `.\scripts\postgres-local.ps1 stop` for the Windows cluster.
 
-### Try Genie
+### Verify a local checkout
 
-The cart and active preview show the current order’s limits separately from saved preferences. Try “Something spicy under ₹300 within 30 minutes, no peanuts”. Look for **Up to ₹299**, **Within 30 min** and **Excludes peanut**. Open the trace to inspect tool names. On a phone the cart button above the message box shows the current total. To leave the cart intact without placing an order, choose **No thanks**.
+Run the following from a second PowerShell terminal after the server is ready. These commands create synthetic users and simulated orders. Chrome is required for the browser suite. Use a clean environment without model credentials for deterministic runs.
 
-Open [Genie](http://127.0.0.1:3000/) in Chrome. The first visit creates a guest session for a Bengaluru vegetarian with a ₹500 budget. Edit preferences before ordering. Guest carts and account carts are separate. Adjust the map coordinates when changing the delivery address.
+```powershell
+$env:EVAL_URL = 'http://127.0.0.1:3000'
+$env:TEST_URL = $env:EVAL_URL
+$env:EVAL_BUILD = git rev-parse --short HEAD
+npm run eval
+npm run test:e2e
+node scripts/smoke.mjs http://127.0.0.1:3000 --safety
+npm run eval:supplemental
+node --env-file-if-exists=.env evals/restart.mjs
+```
 
-1. Ask “Something spicy under ₹300 in 30 minutes, no peanuts”. Expand the tool trace.
-2. Say “make it two”. The cap applies to the entire cart. If an edit fails, select **Review order** for a fresh preview.
-3. Choose **Place order** or type “yes” in a separate turn. Watch status updates in chat and cancel before preparation starts.
-4. To test extra approval, start with an empty Pune cart, set a ₹10,000 budget and request “Order 10 kadai paneer from Masala Kitchen 17”. Choose **Confirm total** once, refresh at **Step 2 of 2** and choose **No thanks**. Check order history to verify no purchase was made.
+The supplemental and restart scripts use isolated schemas in `TEST_DATABASE_URL`. The runner saves local reports in `evals/runs/`. Run `node evals/dashboard.mjs` to reproduce the published dashboard from the checked-in public report. Passing a different JSON file replaces the dashboard in your working tree.
 
 <details>
 <summary>Optional OpenAI and local Qwen setup, usage limits and costs</summary>
 
 **Optional GPT-4.1 mini** — Run the database migrations before starting a new build. Configure `GENIE_MODEL=gpt-4.1-mini`, `GENIE_CHAT_URL=https://api.openai.com/v1/chat/completions` and `GENIE_API_KEY` only in the ignored server `.env`. Restart the Node server. Use synthetic requests. The default `GENIE_ROUTING=unmatched` keeps recognized requests local. Unrecognized text can go to OpenAI and incur charges. The two paid evaluation scripts explicitly select `full` routing.
 
-The model can select a search, cart lookup, tracking or clarification. Diet, allergens, budget, ownership, edits and approvals remain enforced in code. An inferred dish needs “add this” before checkout. The public deployment has no OpenAI key.
+The model can select a search, cart lookup, tracking or clarification. Diet, allergens, budget, ownership, edits and approvals remain enforced in code. An inferred dish needs “add this” before checkout. The public deployment has paid model routing disabled.
 
 **Cost controls** — PostgreSQL limits each user to 10 attempts per India calendar day by default. `GENIE_USER_DAILY_CALLS` adjusts this. All identities share daily and cumulative ceilings, including newly minted test users. Production defaults to zero cents unless both `GENIE_DAILY_CENTS` and `GENIE_TOTAL_CENTS` are set. Local defaults and maximums are 10 and 50 US cents respectively. `GENIE_MAX_CALLS` is an optional extra process limit. Each call reserves $0.003 before sending. The app replaces this reservation with estimated cost when token counts arrive. Missing usage keeps the reservation. These limits cover the current database and supported adapter, excluding earlier runs and any other use of the same key. They are estimates based on the documented rate, not provider billing guarantees. When funds are unavailable, known requests can use the local catalogue and ambiguous requests ask a question. No automatic paid retries.
 
@@ -300,8 +311,7 @@ Run `node --env-file=.env evals/openai-dialogue.mjs` with the same paid opt-in f
 
 [Deploy the Blueprint](https://render.com/deploy?repo=https://github.com/dhangar007A/CravePilot) from `main`. Review both plans before applying. Use only a **Free** web service and **Free** PostgreSQL in Singapore. Stop if Render offers a paid plan or requires an upgrade. [render.yaml](render.yaml) keeps PostgreSQL private, links its connection string, and disables automatic redeploys. The build verifies the challenge archive. Startup runs migrations, idempotent seed and the simulator. No model key is required.
 
-Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com` from a built checkout to repeat the public test. This creates three temporary identities and places and cancels two simulated orders. Keep the assigned origin or configure `APP_ORIGIN` for your custom domain.
 
-[Render free limits](https://render.com/docs/free) include idle spin-down after 15 minutes and database expiry after 30 days. Open the demo before judging and check `/health`. Use synthetic addresses and test credentials only. This service exposes a public evaluation route and stores chat history.
+The current free Render database is scheduled to expire on **23 January 2027**. The required availability window runs through 31 January. [Database continuity](docs/RELEASE.md#keep-the-demo-available-through-31-january) remains open. The synthetic restore exercise does not back up live accounts.
 
-[Build plan and scorecard](docs/BUILD_PLAN.md) · [Agent assignments](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Contract](docs/CONTRACT.md) · [Dataset](docs/DATASET.md) · [Release checklist](docs/RELEASE.md)
+[Release checklist](docs/RELEASE.md) · [Roadmap](docs/ROADMAP.md) · [Build log](docs/BUILD_PLAN.md) · [Visual assets](docs/ASSETS.md) · [Contributor instructions](AGENTS.md)
