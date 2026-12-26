@@ -12,6 +12,27 @@ The public demo uses rules-based routing and real MCP calls. Orders and deliveri
 
 **[26 December release](https://github.com/dhangar007A/CravePilot/actions/runs/51906248346)** · [34/40 supplied tasks](evals/DASHBOARD.md) · [160/160 supplemental checks](evals/SUPPLEMENTAL.md) · [11 public browser scenarios](docs/RELEASE.md#26-december-release-evidence)
 
+## Test access and feature status
+
+| What to check | How to try it |
+| --- | --- |
+| Guest checkout | Open [Genie](https://cravepilot-genie-1ib8.onrender.com/) in a private window. A fresh guest can place a simulated order without a shared password. |
+| Account login | Choose **Sign in → New here? Create an account**. Use a fictional email and a unique test password. Sign out and sign back in with those credentials. |
+| External assistants | [Create a fresh test user](#get-a-test-token) with `POST /api/eval/token`. Send the returned bearer token to `/mcp` for all eight tools. |
+| Local setup | Follow [Run locally](#run-locally) with [`.env.example`](.env.example). Keep credentials in your untracked `.env`. |
+
+**Live** — Catalogue search, multi-turn edits, checkout approvals, tracking, cancellation, group links and order history. See [checkout checks](#how-checkout-works) and [evaluation results](#evaluation-results) for coverage and failures.
+
+**Demo limits** — The catalogue is fixed. Delivery is simulated. Voice support depends on the browser, and weather suggestions fall back to time of day when the provider is unavailable.
+
+## AI usage log
+
+| Area | How AI was used |
+| --- | --- |
+| Development | OpenAI Codex helped plan the architecture, write and debug application code, develop tests, run deployment checks and draft documentation. The [build plan](docs/BUILD_PLAN.md) records the checks and fixes. |
+| Agent experiments | Local experiments compared rules with Qwen and GPT-4.1 mini. The [first GPT run](evals/openai-first.json) completed 22/40 tasks and the [revised run](evals/openai-dec24.json) completed 34/40. The [public run](evals/release-dec26.json) used rules and MCP with model calls disabled. Commerce code enforces restrictions and validates approvals in every mode. |
+| Visuals and narration | AI generated the [illustrative menu images](docs/ASSETS.md) and the English narration for the [demo video](https://drive.google.com/file/d/1DrFpK2a0dmze8Wj3HmXrRL_Iwp4RvR0K/view?usp=sharing). Dish details come from the supplied catalogue. |
+
 ## Try an order
 
 <table>

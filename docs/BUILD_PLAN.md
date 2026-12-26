@@ -1,5 +1,7 @@
 # Submission plan
 
+- [x] **26 December submission checks** — Added test access, feature status and an AI usage log to the README. Verified 58 relative links and section references. After initial HTTP 502 responses, readiness recovered, a fresh Chrome guest reviewed and declined a ₹272 cart, MCP Inspector discovered eight typed tools and `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` passed. Database coverage after 23 January remains open.
+
 - [x] **26 December README verification** — Captured desktop and mobile review screens from the deployed application. Tested the PowerShell token and REST search with a synthetic profile and verified the ₹272 dosa at 19 minutes. Checked relative links, anchors and npm script names against the checkout.
 
 - [x] **Phase 3 release rehearsal, 26 December** — [Public verification](RELEASE.md#26-december-release-evidence) for `b9f238b` passed 11 Chrome tests, Inspector discovery and SDK `--safety`. `node evals/run.mjs` on Render produced 34/40 with zero detected violations. Local `node --env-file-if-exists=.env evals/restart.mjs` verified recovery after app recreation. A 71-second private captioned video covers refusal, decline, checkout and cancellation. Database retention and participant-only tasks remain open.
