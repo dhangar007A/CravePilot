@@ -1,6 +1,12 @@
 # Release and walkthrough checklist
 
-Target 25 December IST for submission. The [official rules](https://acciojob.com/aiopen/rules) give a deadline of **26 December 2026 at 11:59 PM IST**. The participant completes the AI walkthrough after submission.
+The participant owns final review, submission and the official walkthrough. Check the [official rules](https://acciojob.com/aiopen/rules) before submitting. The recorded deadline is 26 December 2026 at 11:59 PM IST.
+
+## 26 December release evidence
+
+[Runtime b9f238b](https://github.com/dhangar007A/CravePilot/actions/runs/51906248346) passed the clean CI build. [Walkthrough notes](WALKTHROUGH.md) include diagrams and rehearsal questions. The public host passed all 11 Chrome scenarios, SDK safety checks, and discovery of all eight tools with input and output schemas in MCP Inspector CLI 1.0.10. The signed-out GitHub README returned HTTP 200 with all three images loaded. The [40-case public report](../evals/release-dec26.json) retains six misses, 34 successes and zero detected violations or duplicate receipts.
+
+Run `node --env-file-if-exists=.env evals/restart.mjs` after building with prepared data and a separate TEST_DATABASE_URL ending in `_test`. The local rehearsal rebuilt the app on a new listener after migration and reseeding. It rejected the old card, preserved the cart and committed once after fresh approval. No production outage was induced. Cold-start timing after a long idle period remains unmeasured. Render confirmed the database expiration again on 26 December.
 
 ## Your review before submission
 
@@ -44,8 +50,8 @@ Create an empty database called `cravepilot_test` on the separate free test proj
 ## Repository and deployment
 
 - [x] The official brief unlocked on 21 December. GitHub’s unauthenticated API reported a public repository created on 22 December 2026 at 20:47:35 UTC (23 December at 02:17:35 IST).
-- [ ] Review tracked files and history for credentials, raw user data, private traces and archives. Keep provider keys and database URLs in deployment secrets. Publish a placeholder-only environment example. Obtain the owner's go-ahead for external publication.
-- [ ] Rebuild from a clean checkout and empty database. Fetch the original archive, verify it, run migrations and seed twice. Check all six cities and stable IDs. Run typecheck, lint, tests and production build. Put tested commands in README.
+- [x] Reviewed reachable Git history for tracked environment files, trace directories, archives and common secret patterns. Only the placeholder environment example matched the file checks. Pattern matching cannot prove absence of all secrets. Private recordings, provider credentials and local traces stay outside the published change.
+- [x] Fresh CI checkout and PostgreSQL service passed build, archive verification, type checks, unit tests, integration (including repeat migration and seed), supplemental checks, SDK safety, original evaluation baseline and Chrome. No standalone lint script is configured. Local production dependency audit reported zero known issues at check time.
 - [x] Release `9b4111e` passed public HTTPS, origin rejection, rate limit headers, authenticated MCP, streaming chat and SSE cursor checks on 24 December. A synthetic cart created before deployment retained its token, revision and contents after migration. Verified chat clarification, preview and decline without model use.
 - [x] On 24 December 2026, `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com` passed against release `2b9404a` with @modelcontextprotocol/sdk 1.32.3 over Streamable HTTP. Three independent tokens exercised all eight tools. Rejected cross-user access, replay, a closed shop and a peanut dish. Verified event cursor resumption and separate approvals for ₹2,860. Both simulated orders were cancelled.
 - [x] [Release 8140101](https://github.com/dhangar007A/CravePilot/actions/runs/51591506014) passed clean CI and six public Chrome flows. The [40-case report](../evals/checkout-dec24.json) records 34 successes, zero detected violations, 4.35 mean tool calls, 1.33 seconds mean latency and zero model calls. Cases 5, 6, 15, 20, 29 and 34 remain unresolved. Repeat after behavior changes.

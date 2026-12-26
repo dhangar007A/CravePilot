@@ -1,5 +1,7 @@
 # Submission plan
 
+- [x] **Phase 3 release rehearsal, 26 December** — [Public verification](RELEASE.md#26-december-release-evidence) for `b9f238b` passed 11 Chrome tests, Inspector discovery and SDK `--safety`. `node evals/run.mjs` on Render produced 34/40 with zero detected violations. Local `node --env-file-if-exists=.env evals/restart.mjs` verified recovery after app recreation. A 71-second private captioned video covers refusal, decline, checkout and cancellation. Database retention and participant-only tasks remain open.
+
 - [x] **26 December Phase 2 follow-up** — TypeScript, ten unit tests, 39 integration results and `npm run eval:supplemental` (160/160, including 45 chat scenarios) passed. The test restore compared 30 receipts and their related records. The first restore check compared PostgreSQL enums across schemas directly and failed. Comparing serialized records fixed that check. The first local browser harness omitted the simulator. After enabling the worker the SSE scenario passed. A spelling change initially bypassed the provider regression for a single-word request. Limiting that alias to explicit orders restored the test. See [scope and remaining verification](ROADMAP.md#phase-2--product-and-operations).
 
 The [official deadline](https://acciojob.com/aiopen/rules) is **26 December 2026 at 11:59 PM IST**. Aim to submit a tested build on 25 December.

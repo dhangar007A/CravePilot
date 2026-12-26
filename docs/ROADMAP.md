@@ -50,6 +50,8 @@ Keep the 40 original cases separate. Target 160 additional scenarios across alle
 
 ## Phase 3 · Release and walkthrough
 
+**26 December handoff** — [Release evidence](RELEASE.md#26-december-release-evidence) includes the current public checks, [walkthrough](WALKTHROUGH.md), SDK and Inspector verification, synthetic restart recovery and the [original evaluation](../evals/release-dec26.json). Recorded a private captioned demonstration for participant review. The free database still expires before 31 January. Physical voice testing, idle cold-start measurement, final participant review and submission remain outstanding.
+
 21. Confirm cold starts, database retention, migration safety, restart recovery, backup and deployment health.
 22. Run type checks, unit, integration, browser and independent safety suites.
 23. Verify proxy behavior, authentication, all SDK tools and Inspector discovery on the public host.

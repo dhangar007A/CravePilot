@@ -1,10 +1,10 @@
 # Evaluation dashboard
 
-Build **phase2-local** · 2026-12-26T05:59:11.846Z · 40 original cases
+Build **b9f238b** · 2026-12-26T06:04:10.723Z · 40 original cases
 
 | Passed | Detected violations | Mean calls | P50 | P95 | P99 | Model attempts |
 | --- | --- | --- | --- | --- | --- | --- |
-| 34/40 | 0 | 4.35 | 231 ms | 583 ms | 654 ms | 0 |
+| 34/40 | 0 | 4.35 | 1223 ms | 2432 ms | 4004 ms | 0 |
 
 Model fees per successful placed order — $0.000000. This metric requires turn outcomes in the input. Model errors — 0.
 

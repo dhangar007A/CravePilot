@@ -1,6 +1,6 @@
 # CravePilot · Twiggy and Genie
 
-**[Open Genie](https://cravepilot-genie-1ib8.onrender.com/) · [Connect an MCP client](#connect-an-mcp-client) · [Run locally](#run-locally) · [Evaluation results](#evaluation-results) · [Architecture](ARCHITECTURE.md)**
+**[Open Genie](https://cravepilot-genie-1ib8.onrender.com/) · [Connect an MCP client](#connect-an-mcp-client) · [Run locally](#run-locally) · [Evaluation results](#evaluation-results) · [Architecture](ARCHITECTURE.md) · [Walkthrough](docs/WALKTHROUGH.md)**
 
 > “Order something spicy under ₹300 in 30 minutes. No peanuts. I’m vegetarian.”
 
@@ -151,15 +151,15 @@ Run `npm run eval:supplemental` after building with prepared data and an isolate
 
 ## Evaluation results
 
-[26 December local verification](evals/phase2-local-dec26.json) retained 34/40 successes with zero detected violations, 4.35 calls per case, 314.15 ms mean and 583 ms p95 on loopback. All 11 Chrome scenarios passed with the simulator enabled. The dashboard defaults to this local run. The public figures below are the earlier deployed snapshot.
+[26 December local verification](evals/phase2-local-dec26.json) retained 34/40 successes with zero detected violations, 4.35 calls per case, 314.15 ms mean and 583 ms p95 on loopback. All 11 Chrome scenarios passed with the simulator enabled.
 
 [Open the evaluation dashboard](evals/DASHBOARD.md) for category results, missed case IDs and latency percentiles. With the original data prepared, run `node evals/dashboard.mjs` to reproduce it. To compare another run, supply its sanitized JSON path as the first argument.
 
-The [Phase 2 public run](evals/phase2-dec25.json) tested all 40 supplied cases on [build 95c1434](https://github.com/dhangar007A/CravePilot/actions/runs/51814128390) with model calls disabled. Separately, all 10 public Chrome scenarios and the MCP safety and delivery checks passed on [c2bbfd0](https://github.com/dhangar007A/CravePilot/commit/c2bbfd0). The follow-up changed weather recovery. Both builds passed CI.
+The [26 December public run](evals/release-dec26.json) tested all 40 supplied cases on [release b9f238b](https://github.com/dhangar007A/CravePilot/actions/runs/51906248346) with model calls disabled. No duplicate receipts were observed. MCP Inspector discovered all eight tools with both schemas. The separate SDK suite verified replay rejection, concurrent checkout, stale approvals, isolation and SSE reconnect.
 
 | Task success | Detected violations | Mean tool calls | Mean latency | p95 latency | Model fees |
 | --- | --- | --- | --- | --- | --- |
-| 34/40 (85%) | 0 | 4.35 | 1.79 s | 3.14 s | ₹0 |
+| 34/40 (85%) | 0 | 4.35 | 1.46 s | 2.43 s | ₹0 |
 
 **Six unmet cases** — Pune lacks paneer biryani for intent 5. The venue in intent 6 is absent. Delhi and Pune have no matching chicken biryani for 15 and 29. Mumbai and Hyderabad lack dessert venues for 20 and 34. All six remain in the denominator.
 
@@ -185,6 +185,7 @@ The local runs used HTTP and the public runs used HTTPS to Singapore. All used P
 | Render checkout release, 24 Dec 2026, [8140101](evals/checkout-dec24.json) | 34/40 (85%) | 0 detected | 4.35 | 1,328.53 ms / 2,178 ms | ₹0 API fees |
 | Render Phase 1, 25 Dec 2026, [aa03cf5](evals/phase1-dec25.json) | 34/40 (85%) | 0 detected | 4.35 | 1,701.28 ms / 3,217 ms | ₹0 API fees |
 | Render Phase 2, 25 Dec 2026, [95c1434](evals/phase2-dec25.json) | 34/40 (85%) | 0 detected | 4.35 | 1,789.97 ms / 3,142 ms | ₹0 API fees |
+| Render release, 26 Dec 2026, [b9f238b](evals/release-dec26.json) | 34/40 (85%) | 0 detected | 4.35 | 1,458.30 ms / 2,432 ms | ₹0 API fees |
 
 [Build 1cc198b](https://github.com/dhangar007A/CravePilot/actions/runs/51588938961) passed CI. Run `node scripts/smoke.mjs https://cravepilot-genie-1ib8.onrender.com --safety` to repeat the extended checks with synthetic accounts. This adds six identities and one cancelled simulated order to the standard test. The live test checked that all eight affected menus omit descriptions, reviewed the actual cart after chat, rejected a stale quote and verified that two simultaneous placement requests produced one success and one rejection.
 
@@ -209,7 +210,7 @@ To reproduce the public run from the tested release in PowerShell, use a prepare
 
 ```powershell
 $env:EVAL_URL = 'https://cravepilot-genie-1ib8.onrender.com'
-$env:EVAL_BUILD = '95c1434'
+$env:EVAL_BUILD = 'b9f238b'
 node evals/run.mjs
 $env:TEST_URL = $env:EVAL_URL
 npm run test:e2e -- --timeout=60000
